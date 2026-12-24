@@ -40,6 +40,67 @@
     });
     f.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-find]')) e.preventDefault(); });
   });
+  // Packing. Checking something off updates the list in place, so you keep your spot.
+  function fill(form, values) {
+    Object.keys(values).forEach(function (k) { if (form.elements[k]) form.elements[k].value = values[k]; });
+  }
+  function packShow() {
+    var show = document.getElementById('pack-show'), any = false;
+    if (!show) return;
+    document.querySelectorAll('.comp-bin').forEach(function (bin) {
+      var seen = false;
+      bin.querySelectorAll('.comp-item').forEach(function (i) {
+        i.hidden = !!show.value && i.dataset[show.value] !== '1';
+        seen = seen || !i.hidden;
+      });
+      bin.hidden = !seen;
+      any = any || seen;
+    });
+    document.getElementById('pack-none').hidden = any;
+  }
+  document.addEventListener('change', function (e) { if (e.target.id === 'pack-show') packShow(); });
+  document.addEventListener('submit', function (e) {
+    var f = e.target, list = document.getElementById('packing');
+    if (!f.matches('[data-check]') || !list) return;
+    e.preventDefault();
+    var button = f.querySelector('button'), id = f.closest('.comp-item').id, label = button.getAttribute('aria-label');
+    button.disabled = true;
+    fetch(f.action, {method: 'POST', body: new URLSearchParams(new FormData(f))}).then(function (r) {
+      if (!r.ok) throw r;
+      return r.text();
+    }).then(function (html) {
+      var page = new DOMParser().parseFromString(html, 'text/html'), fresh = page.getElementById('packing');
+      if (!fresh) { location.reload(); return; }
+      var show = document.getElementById('pack-show').value;
+      page.querySelectorAll('.flash').forEach(function (n) { fresh.prepend(n); });
+      list.replaceWith(fresh);
+      if (document.getElementById('pack-show')) document.getElementById('pack-show').value = show;
+      packShow();
+      var again = [].slice.call(document.querySelectorAll('#' + id + ' button')).find(function (b) { return b.getAttribute('aria-label') === label; });
+      if (again) again.focus({preventScroll: true});
+    }).catch(function () {
+      button.disabled = false;
+      alert("That didn't save. Check your connection and try again.");
+    });
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-edit], [data-assign], [data-gone]');
+    if (!b) return;
+    var box = document.getElementById('edit' in b.dataset ? 'pack-edit' : 'assign' in b.dataset ? 'pack-assign' : 'pack-gone');
+    var form = box.querySelector('form'), text = box.querySelector('[data-text]');
+    if ('edit' in b.dataset) {
+      form.action = b.dataset.edit;
+      box.querySelector('form[data-delete]').action = b.dataset.delete;
+      fill(form, JSON.parse(b.dataset.values));
+    } else if ('assign' in b.dataset) {
+      form.elements.bin.value = b.dataset.assign;
+      text.textContent = b.dataset.label + ': ' + b.dataset.count + ' without an owner. The rest stay as they are.';
+    } else {
+      form.action = b.dataset.gone;
+      text.textContent = b.dataset.name;
+    }
+    box.showModal();
+  });
   var print = document.getElementById('print');
   if (print) print.addEventListener('click', function () { window.print(); });
   // Days on the competition form. Dates and times carry down to days that are still blank, so a usual

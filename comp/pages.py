@@ -3,7 +3,7 @@ from itertools import zip_longest
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import carpool, logic, rooms
+from . import carpool, logic, packing, rooms
 from .host import main as m
 
 bp = Blueprint("comp", __name__, url_prefix="/comp", template_folder="templates", static_folder="static",
@@ -21,16 +21,25 @@ def comp_globals():
             "dates_label": logic.dates_label}
 
 
+def needs_attention(me, comp, trips, pack=None):
+    """[(link, text)]"""
+    out = [(url_for("comp.trips", comp_id=comp["id"]) + f"#trip-{t['id']}", text) for t, text in carpool.attention(me, trips)]
+    if pack:
+        out += [(url_for("comp.pack", comp_id=comp["id"]), text) for text in packing.attention(me, comp, pack)]
+    return out
+
+
 def show(comp, comps):
     me = m.current_member()
     shifts = logic.pit_shifts(comp) if comp else []
     plans = {d["event"]["id"]: m.get_rsvp(d["event"]["id"], me["id"]) for d in comp["days"] if d["event"]} if comp else {}
     upcoming = [s for s in shifts if s["status"] == "upcoming"]
     trips = carpool.list_trips(me, comp) if comp else []
+    pack = packing.overview(me, comp) if comp else None
     return render_template(
         "comp/home.html", active="comp", comp=comp, comps=comps, plans=plans, today=m.today().isoformat(), shifts=shifts,
         rooms=rooms.overview(comp) if comp and comp["travel"] == "overnight" and rooms.can_manage(me) else None,
-        trips=trips, attention=carpool.attention(me, trips),
+        trips=trips, pack=pack, attention=needs_attention(me, comp, trips, pack) if comp else [],
         on_now=[s for s in shifts if s["status"] == "now"],
         up_next=[s for s in upcoming if s["starts_at"] == upcoming[0]["starts_at"]],
         my_shifts=[s for s in shifts if s["member_id"] == me["id"]],
@@ -140,7 +149,7 @@ def trips(comp_id):
     me = m.current_member()
     comp = logic.get_competition(me, comp_id)
     found = carpool.list_trips(me, comp)
-    return render_template("comp/carpool.html", active="comp", comp=comp, trips=found, attention=carpool.attention(me, found),
+    return render_template("comp/carpool.html", active="comp", comp=comp, trips=found, attention=needs_attention(me, comp, found),
                            drivers=carpool.drivers(), me_drives=carpool.can_drive(me), max_seats=carpool.MAX_SEATS,
                            trip_days=[d for d in comp["days"] if not d["missing"] and d["date"] >= m.today().isoformat()])
 
@@ -286,3 +295,115 @@ def room_place(comp_id):
     error = rooms.place(me, logic.get_competition(me, comp_id), [m.to_int(p) for p in f.getlist("people")],
                         m.to_int(to), to == "elsewhere")
     return rooms_page(comp_id, error or "Saved.")
+
+
+# ---------------------------------------------------------------- packing
+def added(error, new, skipped):
+    if error:
+        return error
+    return f"Added {new}." + (f" {skipped} {'was' if skipped == 1 else 'were'} already on the list." if skipped else "")
+
+
+@bp.get("/<int:comp_id>/packing")
+@m.require_role()
+def pack(comp_id):
+    me = m.current_member()
+    comp = logic.get_competition(me, comp_id)
+    found, standard = packing.overview(me, comp), packing.standard_list()
+    have = {packing._key(i["name"], i["bin"]) for i in found["items"]}
+    return render_template("comp/packing.html", active="comp", comp=comp, pack=found, people=m.list_people(), standard=standard,
+                           by="person" if request.args.get("by") == "person" else "bin", home_labels=packing.HOME,
+                           missing=sum(packing._key(i["name"], i["bin"]) not in have for i in standard),
+                           bin_names=sorted({i["bin"] for i in [*found["items"], *standard] if i["bin"]}))
+
+
+def pack_page(comp_id, message=None, item_id=None, by=None):
+    if message:
+        flash(message)
+    return redirect(url_for("comp.pack", comp_id=comp_id, by="person" if by == "person" else None) + (f"#item-{item_id}" if item_id else ""))
+
+
+@bp.post("/<int:comp_id>/packing")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_add(comp_id):
+    me, f = m.current_member(), request.form
+    things = [{**t, "bin": f.get("bin", ""), "owner_id": f.get("owner_id")} for t in packing.read_lines(f.get("lines"))]
+    result = packing.add(me, logic.get_competition(me, comp_id), things)
+    if not result[0] and f.get("standard"):
+        packing.add(me, None, things)
+    return pack_page(comp_id, added(*result))
+
+
+@bp.post("/<int:comp_id>/packing/copy")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_copy(comp_id):
+    me = m.current_member()
+    error, new, _ = packing.copy_standard(me, logic.get_competition(me, comp_id))
+    return pack_page(comp_id, error or f"Added {new} from the standard list.")
+
+
+@bp.post("/<int:comp_id>/packing/assign")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_assign(comp_id):
+    me, f = m.current_member(), request.form
+    error, n = packing.assign_bin(me, logic.get_competition(me, comp_id), f.get("bin", ""), m.to_int(f.get("owner_id")))
+    return pack_page(comp_id, error or f"Saved for {n} thing{'' if n == 1 else 's'}.")
+
+
+@bp.post("/packing/<int:item_id>")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_edit(item_id):
+    me, item = m.current_member(), packing.get_item(item_id)
+    comp = logic.get_competition(me, item["competition_id"])
+    return pack_page(comp["id"], packing.update(me, item, request.form, comp) or "Saved.", item_id)
+
+
+@bp.post("/packing/<int:item_id>/delete")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_delete(item_id):
+    me, item = m.current_member(), packing.get_item(item_id)
+    comp = logic.get_competition(me, item["competition_id"])
+    return pack_page(comp["id"], packing.delete(me, item, comp) or f"{item['name']} is off the list.")
+
+
+@bp.post("/packing/<int:item_id>/check")
+@m.require_role()
+def pack_check(item_id):
+    """packed=1 or 0, or home=home, used, lost or blank."""
+    me, item, f = m.current_member(), packing.get_item(item_id), request.form
+    comp, error = logic.get_competition(me, item["competition_id"]), None
+    if "home" in f:
+        error = packing.set_home(me, comp, item, f["home"])
+    elif f.get("packed") in ("0", "1"):
+        packing.set_packed(me, item, f["packed"] == "1")
+    return pack_page(comp["id"], error, item_id, f.get("by"))
+
+
+@bp.get("/packing-list")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_list():
+    items = packing.standard_list()
+    return render_template("comp/pack_list.html", active="comp", comp=None, items=items, bin_names=sorted({i["bin"] for i in items if i["bin"]}))
+
+
+@bp.post("/packing-list")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_list_add():
+    f = request.form
+    flash(added(*packing.add(m.current_member(), None, [{**t, "bin": f.get("bin", "")} for t in packing.read_lines(f.get("lines"))])))
+    return redirect(url_for("comp.pack_list"))
+
+
+@bp.post("/packing-list/<int:item_id>")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_list_edit(item_id):
+    flash(packing.update(m.current_member(), packing.get_item(item_id, "comp_pack_template"), request.form) or "Saved.")
+    return redirect(url_for("comp.pack_list"))
+
+
+@bp.post("/packing-list/<int:item_id>/delete")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def pack_list_delete(item_id):
+    item = packing.get_item(item_id, "comp_pack_template")
+    flash(packing.delete(m.current_member(), item) or f"{item['name']} is off the standard list.")
+    return redirect(url_for("comp.pack_list"))

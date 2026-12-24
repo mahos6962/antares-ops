@@ -18,7 +18,7 @@ EDITORS = {"leadership", "lead", "captain"}
 class CompTest(unittest.TestCase):
     def setUp(self):
         self.c = A.connect()
-        for t in ("comp_room_people", "comp_rooms", "comp_riders", "comp_cars", "comp_trips", "comp_pit_shifts", "comp_days", "comp_competitions", "events", "members"):
+        for t in ("comp_pack_items", "comp_pack_template", "comp_room_people", "comp_rooms", "comp_riders", "comp_cars", "comp_trips", "comp_pit_shifts", "comp_days", "comp_competitions", "events", "members"):
             self.c.execute(f"DELETE FROM {t}")
         self.ids = {}
         for name, roles in PEOPLE.items():
@@ -631,6 +631,105 @@ class CompTest(unittest.TestCase):
         self.assertEqual(w.post(f"/roster/{self.ids['other']}/delete").status_code, 302)
         self.api("captain", "DELETE", base)
         self.assertEqual((self.count("comp_rooms"), self.count("comp_room_people")), (0, 0))
+
+    # ---- packing
+    def packed(self, comp, who="captain"):
+        return self.api(who, "GET", f"/competitions/{comp['id']}/packing").json
+
+    def item(self, comp, name):
+        return next(i for i in self.packed(comp)["items"] if i["name"] == name)
+
+    def test_packing_permissions(self):
+        comp, _ = self.make(0)
+        cid = comp["id"]
+        self.api("captain", "POST", f"/competitions/{cid}/packing", {"items": [{"name": "Drill"}, {"name": "Tape"}]})
+        self.api("captain", "POST", "/packing-list", {"items": [{"name": "Std"}]})
+        drill, std = self.item(comp, "Drill")["id"], self.api("captain", "GET", "/packing-list").json["items"][0]["id"]
+        for who in PEOPLE:
+            ok, w = who in EDITORS, self.web(who)
+            want = 302 if ok else 403
+            self.assertEqual(w.get(f"/comp/{cid}/packing").status_code, 200)
+            self.assertEqual("+ Add" in w.get(f"/comp/{cid}/packing").get_data(as_text=True), ok, who)
+            self.assertEqual(w.get("/comp/packing-list").status_code, 200 if ok else 403)
+            for path, data in ((f"/comp/{cid}/packing", {"lines": who}), (f"/comp/{cid}/packing/copy", {}), (f"/comp/packing/{drill}", {"name": "Drill", "quantity": 1}),
+                               (f"/comp/{cid}/packing/assign", {"bin": "", "owner_id": self.ids["member"]}), ("/comp/packing-list", {"lines": who}),
+                               (f"/comp/packing-list/{std}", {"name": "Std", "quantity": 1}), ("/comp/packing/999/delete", {}) if not ok else (f"/comp/packing/{drill}", {"name": "Drill"})):
+                self.assertEqual(w.post(path, data=data).status_code, want, (who, path))
+            for method, path, b in (("POST", f"/competitions/{cid}/packing", {"items": [{"name": who}]}), ("PATCH", f"/packing/{drill}", {"bin": "A"}),
+                                    ("GET", "/packing-list", None), ("POST", "/packing-list", {"items": [{"name": who}]}), ("PATCH", f"/packing-list/{std}", {"bin": "A"})):
+                self.assertEqual(self.api(who, method, path, b).status_code, 200 if ok else 403, (who, path))
+            if not ok:
+                self.assertEqual(self.api(who, "DELETE", f"/packing/{drill}").status_code, 403)
+                self.assertEqual(self.api(who, "DELETE", f"/packing-list/{std}").status_code, 403)
+            # anyone can check things off; only leadership says used or lost
+            check = f"/packing/{drill}/check"
+            for b, code in (({"packed": True}, 200), ({"home": "home"}, 200), ({"home": None}, 200), ({"home": "lost"}, 200 if ok else 400)):
+                self.assertEqual(self.api(who, "PUT", check, b).status_code, code, (who, b))
+            self.api(who, "PUT", check, {"packed": False})
+        self.api("captain", "PUT", check, {"packed": True}), self.api("captain", "PUT", check, {"home": "used"})
+        self.assertEqual(self.api("member", "PUT", check, {"home": ""}).status_code, 400)  # nor undo it
+        self.assertEqual(self.web(None).post(f"/comp/packing/{drill}/check", data={"packed": "0"}).status_code, 302)
+        self.web("captain", f"lead:{self.ids['lead']}").post(f"/comp/packing/{drill}/check", data={"packed": "0"})
+        self.assertEqual(self.item(comp, "Drill")["home"], "used")
+
+    def test_packing_standard_list(self):
+        one, _ = self.make(3)
+        two, _ = self.make(10)
+        lead = self.web("lead")
+        lead.post("/comp/packing-list", data={"lines": "6 x Batteries\n\n2x4 wood\nDrill", "bin": "Cart"})
+        lead.post("/comp/packing-list", data={"lines": "drill", "bin": "cart"})  # already there
+        have = {(i["name"], i["quantity"], i["bin"]) for i in self.api("lead", "GET", "/packing-list").json["items"]}
+        self.assertEqual(have, {("Batteries", 6, "Cart"), ("2x4 wood", 1, "Cart"), ("Drill", 1, "Cart")})
+        lead.post(f"/comp/{one['id']}/packing", data={"lines": "Drill", "bin": "Cart", "owner_id": self.ids["member"]})
+        for _ in range(2):  # copying again adds nothing
+            lead.post(f"/comp/{one['id']}/packing/copy")
+        self.assertEqual((self.packed(one)["total"], self.item(one, "Drill")["owner"]), (3, "Test member"))
+        lead.post(f"/comp/{two['id']}/packing/copy")
+        self.api("lead", "PATCH", f"/packing/{self.item(one, 'Batteries')['id']}", {"quantity": 9})  # copies are separate
+        self.assertEqual((self.item(two, "Batteries")["quantity"], self.packed(two)["packed"]), (6, 0))
+        self.assertIn(6, [i["quantity"] for i in self.api("lead", "GET", "/packing-list").json["items"]])
+        lead.post(f"/comp/{two['id']}/packing", data={"lines": "Flag", "standard": "1"})
+        self.assertEqual(self.count("comp_pack_template"), 4)
+        self.assertEqual(self.api("lead", "POST", f"/competitions/{one['id']}/packing", {"items": [{"name": "Ok"}, {"name": ""}]}).status_code, 400)
+        self.assertEqual(self.packed(one)["total"], 3)  # all or none
+        self.api("captain", "DELETE", f"/competitions/{one['id']}")
+        self.assertEqual((self.count("comp_pack_items"), self.count("comp_pack_template")), (4, 4))
+
+    def test_packing_progress_and_home(self):
+        comp, evs = self.make(3)
+        path = f"/competitions/{comp['id']}/packing"
+        self.api("lead", "POST", path, {"items": [{"name": "Drill", "bin": "Cart", "owner_id": self.ids["member"]}, {"name": "Saw", "bin": "Cart"},
+                                                  {"name": "Flag"}]})
+        self.assertIn("2 things have nobody to pack them", self.web("lead").get("/comp").get_data(as_text=True))
+        page = self.web("member").get("/comp").get_data(as_text=True)
+        self.assertIn("Pack your things", page)
+        self.assertNotIn("nobody to pack", page)
+        self.web("lead").post(f"/comp/{comp['id']}/packing/assign", data={"bin": "Cart", "owner_id": self.ids["other"]})
+        self.assertEqual([self.item(comp, x)["owner"] for x in ("Drill", "Saw", "Flag")], ["Test member", "Test other", None])
+        drill = self.item(comp, "Drill")["id"]
+        self.assertEqual(self.api("member", "PUT", f"/packing/{drill}/check", {"home": "home"}).status_code, 400)  # not started
+        self.web("other").post(f"/comp/packing/{drill}/check", data={"packed": "1"})
+        self.web("member").post(f"/comp/packing/{drill}/check", data={"packed": "1"})  # tapped by two people
+        d = self.packed(comp)
+        self.assertEqual((self.item(comp, "Drill")["packed_by"], d["packed"]), ("Test other", 1))
+        self.assertEqual([(b["name"], b["packed"], b["total"]) for b in d["bins"]], [("Cart", 1, 2), ("No bin", 0, 1)])
+        self.assertNotIn("Pack your things", self.web("member").get("/comp").get_data(as_text=True))
+        # someone who isn't coming still has something to pack
+        A.app.test_client().put(f"/api/events/{evs[0][0]}/rsvp", json={"response": "not_coming", "reason": "Sick"}, headers={"Authorization": "Bearer other"})
+        self.assertIn("Test other has things to pack but is not coming", self.web("captain").get("/comp").get_data(as_text=True))
+        # afterwards
+        past = (A.today() - timedelta(days=2)).isoformat()
+        self.c.execute("UPDATE events SET starts_at = ?, ends_at = ?", (past + "T08:00", past + "T18:00"))
+        self.c.commit()
+        self.assertIn("1 packed thing is not checked back home", self.web("lead").get("/comp").get_data(as_text=True))
+        self.assertIn("Bring your things back home", self.web("member").get("/comp").get_data(as_text=True))
+        self.assertEqual(self.api("lead", "PUT", f"/packing/{self.item(comp, 'Saw')['id']}/check", {"home": "home"}).status_code, 400)  # never packed
+        self.web("member").post(f"/comp/packing/{drill}/check", data={"home": "home"})
+        self.assertNotIn("Bring your things", self.web("member").get("/comp").get_data(as_text=True))
+        self.api("member", "PUT", f"/packing/{drill}/check", {"packed": False})
+        self.assertIsNone(self.item(comp, "Drill")["home"])
+        self.web("captain").post(f"/roster/{self.ids['member']}/delete")
+        self.assertIsNone(self.item(comp, "Drill")["owner_id"])
 
     def test_openapi_covers_every_route(self):
         spec = self.api("member", "GET", "/openapi.json").json["paths"]

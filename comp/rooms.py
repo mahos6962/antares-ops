@@ -14,17 +14,14 @@ def can_manage(me):
 
 def overview(comp):
     """Everyone's room. Someone needs one if they're coming to at least one day of the competition."""
-    events = [d["event"] for d in comp["days"] if d["event"]]
-    away = {(r["event_id"], r["member_id"]) for e in events for r in m.db().execute(
-        "SELECT event_id, member_id FROM rsvps WHERE event_id = ? AND response = 'not_coming'", (e["id"],))}
+    going = logic.coming(comp)
     placed = {r["member_id"]: r["room_id"] for r in m.db().execute(
         "SELECT member_id, room_id FROM comp_room_people WHERE competition_id = ?", (comp["id"],))}
     people = []
     for p in m.list_people():
-        coming = any(m.can_see(p, e) and (e["id"], p["id"]) not in away for e in events)
-        if coming or p["id"] in placed:
+        if going[p["id"]] or p["id"] in placed:
             people.append({"id": p["id"], "name": p["name"], "subteam": p["subteam"], "adult": carpool.can_drive(p),
-                           "not_coming": not coming})
+                           "not_coming": not going[p["id"]]})
     rooms = [dict(r) for r in m.db().execute("SELECT * FROM comp_rooms WHERE competition_id = ? ORDER BY name COLLATE NOCASE",
                                              (comp["id"],))]
     for r in rooms:

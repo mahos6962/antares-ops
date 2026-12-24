@@ -2,6 +2,6 @@
 {% if attention %}
 <section class="comp-attention" aria-label="Needs attention">
   <h2 class="section-title">Needs attention</h2>
-  <div class="card">{% for t, text in attention %}<a href="{{ url_for('comp.trips', comp_id=comp.id) }}#trip-{{ t.id }}">{{ text }}</a>{% endfor %}</div>
+  <div class="card">{% for url, text in attention %}<a href="{{ url }}">{{ text }}</a>{% endfor %}</div>
 </section>
 {% endif %}

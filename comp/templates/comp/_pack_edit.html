@@ -1,0 +1,22 @@
+{# One edit dialog and one add dialog, shared by a competition's list and the standard list (comp is None there). #}
+{% macro owner_pick(label, blank) %}<label class="send-to">{{ label }} <select name="owner_id"><option value="">{{ blank }}</option>{% for p in people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label>{% endmacro %}
+<datalist id="bins">{% for b in bin_names %}<option value="{{ b }}">{% endfor %}</datalist>
+<dialog id="pack-add" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.pack_add', comp_id=comp.id) if comp else url_for('comp.pack_list_add') }}"><h2>Add to the list</h2>
+    <label class="send-to">What, one per line <textarea name="lines" rows="5" required placeholder="6 x Batteries&#10;Drill&#10;Safety glasses"></textarea></label>
+    <label class="send-to">Bin <input type="text" name="bin" maxlength="60" list="bins" placeholder="Tool cart"></label>
+    {% if comp %}{{ owner_pick("Who packs it", "Nobody yet") }}
+    <label class="chip"><input type="checkbox" name="standard" value="1"> Add to the standard list too</label>{% endif %}
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add</button></div></form>
+</dialog>
+<dialog id="pack-edit" class="compose comp-dialog">
+  <form method="post"><h2>Edit</h2>
+    <label class="send-to">What <input type="text" name="name" maxlength="120" required></label>
+    <div class="comp-two">
+      <label class="send-to">How many <input type="number" name="quantity" min="1" max="9999" inputmode="numeric" required></label>
+      <label class="send-to">Bin <input type="text" name="bin" maxlength="60" list="bins"></label></div>
+    {% if comp %}{{ owner_pick("Who packs it", "Nobody yet") }}{% endif %}
+    <label class="send-to">Notes <input type="text" name="notes" maxlength="300"></label>
+    <div class="btns"><button type="button" class="ghost" data-close>Close</button><button type="submit">Save</button></div></form>
+  <form method="post" data-delete data-confirm="Take this off the list?"><button class="comp-remove" type="submit">Delete</button></form>
+</dialog>

@@ -114,3 +114,22 @@
 .comp-pick { display: flex; flex-wrap: wrap; gap: .4rem; max-height: 40vh; overflow: auto; margin: .6rem 0; align-content: flex-start; }
 .comp-pick .chip[hidden] { display: none; }
 .comp-pick .chip input { width: auto; }
+
+/* Packing */
+.comp-progress { display: flex; align-items: center; gap: .8rem; font-weight: 600; }
+.comp-progress progress { flex: 1; min-width: 0; max-width: 420px; height: .7rem; accent-color: var(--yellow); }
+.comp-progress span { flex: none; }
+.comp-packbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin-top: .8rem; }
+.comp-packbar label { font-weight: 600; }
+.comp-seg { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 2px solid var(--blue); border-radius: var(--radius-sm); font-weight: 600; text-decoration: none; }
+.comp-seg.on { background: var(--yellow); border-color: var(--yellow); color: var(--on-yellow); }
+.comp .comp-bin h2 { margin: 0 0 .3rem; }
+.comp-unowned { border: 2px solid var(--yellow); }
+.comp-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; padding: .6rem 0; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--topbar-h) + 1rem); }
+.comp-progress + .comp-item { margin-top: .6rem; }
+.comp-item[hidden] { display: none; }
+.comp-what { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.comp .comp-tick { background: none; color: var(--blue); border: 2px solid var(--blue); }
+.comp .comp-tick.on { background: var(--green-tint); color: var(--green); border-color: var(--green); }
+.comp-dialog textarea { width: 100%; }
+.comp-dialog input[type=checkbox] { width: auto; }

@@ -31,6 +31,14 @@
     <h2 class="section-title">My jobs</h2>
     {% set left = my_shifts|rejectattr('status', 'equalto', 'past')|list %}
     {% set rides = trips|rejectattr('past')|selectattr('my_car')|list %}
+    {% set packs = pack.mine.total and (pack.mine.back < pack.mine.out if pack.started and comp.status == 'past' else pack.mine.packed < pack.mine.total or pack.started and pack.mine.back < pack.mine.out) %}
+    {% if packs %}
+    <article class="ann-card comp-row">
+      <div><strong>{{ 'Bring your things back home' if pack.started and pack.mine.packed == pack.mine.total or comp.status == 'past' else 'Pack your things' }}</strong>
+        <div class="muted">{% if pack.started and pack.mine.packed == pack.mine.total or comp.status == 'past' %}{{ pack.mine.back }} of {{ pack.mine.out }} back{% else %}{{ pack.mine.packed }} of {{ pack.mine.total }} packed{% endif %}</div></div>
+      <a class="comp-link" href="{{ url_for('comp.pack', comp_id=comp.id, by='person') }}">Open</a>
+    </article>
+    {% endif %}
     {% for t in rides %}
     <article class="ann-card comp-row">
       <div><strong>{{ 'Driving ' ~ t.my_car.riders|length ~ (' rider' if t.my_car.riders|length == 1 else ' riders') if t.me == 'driving' else 'Ride with ' ~ t.my_car.driver }}</strong>
@@ -44,7 +52,7 @@
       {% if s.status == 'now' %}<span class="badge leadership">On now</span>{% else %}<span class="kind">Pit</span>{% endif %}
     </article>
     {% else %}
-    {% if not rides %}<div class="card"><p class="muted">Nothing for you right now.</p></div>{% endif %}
+    {% if not rides and not packs %}<div class="card"><p class="muted">Nothing for you right now.</p></div>{% endif %}
     {% endfor %}
     {% if my_shifts|length > left|length %}
     <details class="comp-more"><summary>Show finished jobs</summary>
@@ -149,6 +157,15 @@
     <div class="card"><p class="muted">No carpool trips {{ 'coming up' if trips else 'yet' }}.</p></div>
     {% endfor %}
   </section>
+
+  {% if pack.total or comp_edit %}
+  <section class="comp-ride" aria-label="Packing">
+    <div class="dash-top"><h2 class="section-title">Packing</h2>
+      <a class="tile primary" href="{{ url_for('comp.pack', comp_id=comp.id) }}">Open packing</a></div>
+    <div class="card">{% if pack.total %}<strong>{{ pack.packed }} of {{ pack.total }} packed{% if pack.started %} · {{ pack.back }} of {{ pack.out }} back home{% endif %}</strong>
+      {% else %}<p class="muted">Nothing on the packing list yet.</p>{% endif %}</div>
+  </section>
+  {% endif %}
 
   {% if rooms %}
   <section class="comp-ride" aria-label="Rooms">

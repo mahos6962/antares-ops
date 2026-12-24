@@ -88,6 +88,28 @@ CREATE TABLE IF NOT EXISTS comp_room_people (     -- one row per person, so nobo
     PRIMARY KEY (competition_id, member_id)
 );
 CREATE INDEX IF NOT EXISTS comp_room_people_room ON comp_room_people (room_id);
+CREATE TABLE IF NOT EXISTS comp_pack_template (   -- the standard packing list
+    id       INTEGER PRIMARY KEY,
+    name     TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    bin      TEXT NOT NULL DEFAULT '',
+    notes    TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS comp_pack_items (      -- one competition's own list
+    id             INTEGER PRIMARY KEY,
+    competition_id INTEGER NOT NULL REFERENCES comp_competitions(id) ON DELETE CASCADE,
+    name           TEXT NOT NULL,
+    quantity       INTEGER NOT NULL DEFAULT 1,
+    bin            TEXT NOT NULL DEFAULT '',
+    notes          TEXT NOT NULL DEFAULT '',
+    owner_id       INTEGER REFERENCES members(id) ON DELETE SET NULL,  -- who packs it
+    packed_by      INTEGER REFERENCES members(id) ON DELETE SET NULL,
+    packed_at      TEXT,                          -- NULL: not packed
+    home           TEXT NOT NULL DEFAULT '' CHECK (home IN ('', 'home', 'used', 'lost')),
+    home_by        INTEGER REFERENCES members(id) ON DELETE SET NULL,
+    home_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS comp_pack_items_competition ON comp_pack_items (competition_id);
 """
 
 

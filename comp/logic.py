@@ -76,6 +76,14 @@ def current_competition(comps):
     return comps[-1] if comps else None
 
 
+def coming(comp):
+    """{member id: whether they're coming to at least one of the days they're expected at}. For someone who sees every day."""
+    events = [d["event"] for d in comp["days"] if d["event"]]
+    away = {(e["id"], r[0]) for e in events for r in m.db().execute(
+        "SELECT member_id FROM rsvps WHERE event_id = ? AND response = 'not_coming'", (e["id"],))}
+    return {p["id"]: any((e["id"], p["id"]) not in away for e in events if m.can_see(p, e)) for p in m.list_people()}
+
+
 # ---------------------------------------------------------------- saving a competition
 def _text(data, key, limit):
     return str(data.get(key) or "").strip()[:limit]

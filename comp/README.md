@@ -6,7 +6,7 @@ The competition section: `/comp` for people, `/api/comp` for the API. It sits be
 | --- | --- |
 | `schema.py` | Comp's own tables. They point at `members` and `events`. |
 | `logic.py` | Rules and saving, shared by the pages and the API |
-| `carpool.py`, `rooms.py` | Carpool and hotel room rules, shared the same way |
+| `carpool.py`, `rooms.py`, `packing.py` | Carpool, hotel room and packing rules, shared the same way |
 | `pages.py`, `templates/comp/` | The `/comp` pages |
 | `api.py` | The `/api/comp` endpoints, described at `/api/comp/openapi.json` |
 | `static/` | CSS and JavaScript loaded only on Comp pages |
@@ -22,6 +22,7 @@ The competition section: `/comp` for people, `/api/comp` for the API. It sits be
 - Nobody can be in two cars on a trip, and a car can't be overfilled: seats are taken one at a time inside a database lock. If a car is cancelled or gets smaller, its riders stay on the trip without a seat and show up under "Needs attention".
 - Pickup spots, meeting places, car notes and rider names are only for people on the trip, adult mentors and captains.
 - Rooms are for overnight competitions. Only captains can see or change them, on the pages and in the API. Switching to "Drive each day" hides the rooms but keeps them. A room with both adult mentors and students shows a warning.
+- Packing: the standard list is copied into a competition, and the two never change each other. Everyone can check things off as packed and, once the competition starts, back home. Leadership edits the lists, picks who packs what, and marks things used or lost.
 - A day with a carpool trip can't be removed until the trip is deleted.
 - Anyone in leadership can be given a pit shift. When nobody has one, the page says to find anyone in leadership.
 

@@ -1,7 +1,7 @@
 """/api/comp: the same data and rules as the pages, with the app's bearer tokens and error format."""
 from flask import Blueprint, jsonify, request
 
-from . import carpool, logic, rooms
+from . import carpool, logic, packing, rooms
 from .host import main as m
 
 bp = Blueprint("comp_api", __name__, url_prefix="/api/comp")
@@ -297,6 +297,128 @@ def room_place(comp_id, member_id):
     return m.api_error(400, error) if error else rooms_json(comp_id)
 
 
+# ---------------------------------------------------------------- packing
+PACK_FIELDS = ("name", "quantity", "bin", "notes")
+
+
+def packing_json(comp_id):
+    p = packing.overview(m.current_member(), logic.get_competition(m.current_member(), comp_id))
+
+    def count(g):
+        return {k: g[k] for k in ("name", "total", "packed", "unowned", "back")}
+    return jsonify({"total": p["total"], "packed": p["packed"], "back": p["back"], "unowned": p["unowned"],
+                    "bins": [count(g) for g in p["bins"]], "people": [count(g) for g in p["owners"]],
+                    "items": [{"id": i["id"], **{k: i[k] for k in PACK_FIELDS}, "owner_id": i["owner_id"], "owner": i["owner"],
+                               "packed": i["packed"], "packed_by": i["packed_name"], "home": i["home"] or None} for i in p["items"]]})
+
+
+def standard_json():
+    return jsonify({"items": [{k: i[k] for k in ("id", *PACK_FIELDS)} for i in packing.standard_list()]})
+
+
+def pack_item(item_id):
+    item = packing.get_item(item_id)
+    return item, logic.get_competition(m.current_member(), item["competition_id"])
+
+
+@bp.get("/competitions/<int:comp_id>/packing")
+@m.api_auth
+def pack(comp_id):
+    return packing_json(comp_id)
+
+
+@bp.post("/competitions/<int:comp_id>/packing")
+@m.api_auth
+def pack_add(comp_id):
+    me, b = m.current_member(), body()
+    if not packing.can_edit(me):
+        return m.api_error(403, EDITORS_ONLY)
+    comp = logic.get_competition(me, comp_id)
+    error, _, _ = packing.copy_standard(me, comp) if b.get("from_standard_list") is True else packing.add(me, comp, _things(b))
+    return m.api_error(400, error) if error else packing_json(comp_id)
+
+
+def _things(b):
+    items = b.get("items")
+    return items if isinstance(items, list) and all(isinstance(i, dict) for i in items) else []
+
+
+@bp.patch("/packing/<int:item_id>")
+@m.api_auth
+def pack_update(item_id):
+    me = m.current_member()
+    if not packing.can_edit(me):
+        return m.api_error(403, EDITORS_ONLY)
+    item, comp = pack_item(item_id)
+    error = packing.update(me, item, {**{k: item[k] for k in (*PACK_FIELDS, "owner_id")}, **body()}, comp)
+    return m.api_error(400, error) if error else packing_json(comp["id"])
+
+
+@bp.delete("/packing/<int:item_id>")
+@m.api_auth
+def pack_delete(item_id):
+    me = m.current_member()
+    if not packing.can_edit(me):
+        return m.api_error(403, EDITORS_ONLY)
+    item, comp = pack_item(item_id)
+    packing.delete(me, item, comp)
+    return jsonify({"deleted": item_id})
+
+
+@bp.put("/packing/<int:item_id>/check")
+@m.api_auth
+def pack_check(item_id):
+    me, b = m.current_member(), body()
+    item, comp = pack_item(item_id)
+    error = None
+    if "home" in b:
+        error = packing.set_home(me, comp, item, b["home"] or "")
+    elif isinstance(b.get("packed"), bool):
+        packing.set_packed(me, item, b["packed"])
+    else:
+        error = "Send packed (true or false) or home."
+    return m.api_error(400, error) if error else packing_json(comp["id"])
+
+
+@bp.get("/packing-list")
+@m.api_auth
+def pack_list():
+    if not packing.can_edit(m.current_member()):
+        return m.api_error(403, EDITORS_ONLY)
+    return standard_json()
+
+
+@bp.post("/packing-list")
+@m.api_auth
+def pack_list_add():
+    me = m.current_member()
+    if not packing.can_edit(me):
+        return m.api_error(403, EDITORS_ONLY)
+    error, _, _ = packing.add(me, None, _things(body()))
+    return m.api_error(400, error) if error else standard_json()
+
+
+@bp.patch("/packing-list/<int:item_id>")
+@m.api_auth
+def pack_list_update(item_id):
+    me = m.current_member()
+    if not packing.can_edit(me):
+        return m.api_error(403, EDITORS_ONLY)
+    item = packing.get_item(item_id, "comp_pack_template")
+    error = packing.update(me, item, {**{k: item[k] for k in PACK_FIELDS}, **body()})
+    return m.api_error(400, error) if error else standard_json()
+
+
+@bp.delete("/packing-list/<int:item_id>")
+@m.api_auth
+def pack_list_delete(item_id):
+    me = m.current_member()
+    if not packing.can_edit(me):
+        return m.api_error(403, EDITORS_ONLY)
+    packing.delete(me, packing.get_item(item_id, "comp_pack_template"))
+    return standard_json()
+
+
 # ---------------------------------------------------------------- description
 def _id(name):
     return {"name": name, "in": "path", "required": True, "schema": {"type": "integer"}}
@@ -335,6 +457,18 @@ def _trip(required=()):
         "departs": {"type": "string", "description": "HH:MM. Blank: the day's leaving time"}, "meet_at": {"type": "string"}}}
 
 
+def _thing(owner, required=()):
+    fields = {"name": {"type": "string"}, "quantity": {"type": "integer", "minimum": 1, "default": 1}, "bin": {"type": "string"},
+              "notes": {"type": "string"}}
+    if owner:
+        fields["owner_id"] = {"type": ["integer", "null"], "description": "Who packs it"}
+    return {"type": "object", "required": list(required), "properties": fields}
+
+
+def _things_schema(owner):
+    return {"type": "array", "maxItems": packing.MAX_LINES, "items": _thing(owner, ["name"])}
+
+
 def _room(required=()):
     return {"type": "object", "required": list(required), "properties": {
         "name": {"type": "string"}, "capacity": {"type": "integer", "minimum": 1, "maximum": rooms.MAX_PEOPLE}, "notes": {"type": "string"}}}
@@ -354,7 +488,7 @@ def openapi():
     return jsonify({
         "openapi": "3.1.0",
         "info": {"title": "Antares 6962 Comp API", "version": "1.0",
-                 "description": "Competitions, pit shifts, carpool and rooms. Same bearer tokens as /api/openapi.json."},
+                 "description": "Competitions, pit shifts, carpool, rooms and packing. Same bearer tokens as /api/openapi.json."},
         "servers": [{"url": request.host_url.rstrip("/")}],
         "paths": {
             "/api/comp/current": {"get": op(
@@ -404,6 +538,25 @@ def openapi():
                 "Put someone in a room (room_id), say they're staying elsewhere, or take them out (neither) (captains)", "placeInRoom",
                 [_id("comp_id"), _id("member_id")], body={"type": "object", "properties": {
                     "room_id": {"type": ["integer", "null"]}, "staying_elsewhere": {"type": "boolean"}}})},
+            "/api/comp/competitions/{comp_id}/packing": {
+                "get": op("The packing list, with progress by bin and person", "getPackingList", [_id("comp_id")]),
+                "post": op("Add things to pack, or copy the standard list in; ones already there are skipped (leadership)", "addToPackingList",
+                           [_id("comp_id")], body={"type": "object", "properties": {
+                               "items": _things_schema(True), "from_standard_list": {"type": "boolean"}}})},
+            "/api/comp/packing/{item_id}": {
+                "patch": op("Change a thing to pack, or who packs it (leadership)", "updatePackingItem", [_id("item_id")], body=_thing(True)),
+                "delete": op("Take something off a packing list (leadership)", "deletePackingItem", [_id("item_id")])},
+            "/api/comp/packing/{item_id}/check": {"put": op(
+                "Check something off (anyone): packed true or false, or home once the competition starts. used and lost are for leadership",
+                "checkPackingItem", [_id("item_id")], body={"type": "object", "properties": {
+                    "packed": {"type": "boolean"}, "home": {"type": ["string", "null"], "enum": [*packing.HOME, None]}}})},
+            "/api/comp/packing-list": {
+                "get": op("The standard packing list that competitions start from (leadership)", "getStandardPackingList"),
+                "post": op("Add to the standard list (leadership)", "addToStandardPackingList",
+                           body={"type": "object", "required": ["items"], "properties": {"items": _things_schema(False)}})},
+            "/api/comp/packing-list/{item_id}": {
+                "patch": op("Change something on the standard list (leadership)", "updateStandardItem", [_id("item_id")], body=_thing(False)),
+                "delete": op("Take something off the standard list (leadership)", "deleteStandardItem", [_id("item_id")])},
         },
         "components": {"securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}}, "responses": {"Error": {
             "description": "Error", "content": {"application/json": {"schema": {"type": "object", "properties": {
