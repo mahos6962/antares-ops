@@ -107,9 +107,55 @@ CREATE TABLE IF NOT EXISTS comp_pack_items (      -- one competition's own list
     packed_at      TEXT,                          -- NULL: not packed
     home           TEXT NOT NULL DEFAULT '' CHECK (home IN ('', 'home', 'used', 'lost')),
     home_by        INTEGER REFERENCES members(id) ON DELETE SET NULL,
-    home_at        TEXT
+    home_at        TEXT,
+    stock_item_id  INTEGER REFERENCES comp_items(id) ON DELETE SET NULL,  -- used or lost: what it was taken off
+    stock_taken    INTEGER NOT NULL DEFAULT 0     -- and how many, so undo can put them back
 );
 CREATE INDEX IF NOT EXISTS comp_pack_items_competition ON comp_pack_items (competition_id);
+CREATE TABLE IF NOT EXISTS comp_items (           -- inventory
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    category   TEXT NOT NULL DEFAULT '',
+    subteam    TEXT NOT NULL DEFAULT '',          -- blank: whole team
+    quantity   INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),  -- only inventory._change() touches this
+    unit       TEXT NOT NULL DEFAULT '',
+    location   TEXT NOT NULL DEFAULT '',
+    low_at     INTEGER,                           -- running low at or below this; NULL: never
+    link       TEXT NOT NULL DEFAULT '',
+    notes      TEXT NOT NULL DEFAULT '',
+    created_by INTEGER REFERENCES members(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS comp_stock_log (       -- every change to a quantity
+    id        INTEGER PRIMARY KEY,
+    item_id   INTEGER NOT NULL REFERENCES comp_items(id) ON DELETE CASCADE,
+    change    INTEGER NOT NULL,
+    quantity  INTEGER NOT NULL,                   -- how many there were afterwards
+    reason    TEXT NOT NULL,                      -- see inventory.REASONS
+    note      TEXT NOT NULL DEFAULT '',
+    member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+    at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS comp_stock_log_item ON comp_stock_log (item_id, id);
+CREATE TABLE IF NOT EXISTS comp_orders (
+    id               INTEGER PRIMARY KEY,
+    item_id          INTEGER REFERENCES comp_items(id) ON DELETE SET NULL,  -- NULL: not in the inventory yet
+    name             TEXT NOT NULL,
+    subteam          TEXT NOT NULL DEFAULT '',
+    quantity         INTEGER NOT NULL CHECK (quantity > 0),
+    link             TEXT NOT NULL DEFAULT '',
+    notes            TEXT NOT NULL DEFAULT '',
+    status           TEXT NOT NULL DEFAULT 'needed' CHECK (status IN ('needed', 'ordered', 'arrived')),
+    expected_on      TEXT NOT NULL DEFAULT '',    -- YYYY-MM-DD
+    requested_by     INTEGER REFERENCES members(id) ON DELETE SET NULL,
+    requested_at     TEXT NOT NULL,
+    ordered_by       INTEGER REFERENCES members(id) ON DELETE SET NULL,
+    ordered_at       TEXT,
+    arrived_quantity INTEGER,
+    arrived_by       INTEGER REFERENCES members(id) ON DELETE SET NULL,
+    arrived_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS comp_orders_item ON comp_orders (item_id);
 """
 
 
@@ -122,5 +168,8 @@ def create(m):
         conn.execute("ALTER TABLE comp_days ADD COLUMN type TEXT NOT NULL DEFAULT 'match'")
         # Until now only load-in could be leadership only.
         conn.execute("UPDATE comp_days SET type = 'load_in' WHERE event_id IN (SELECT id FROM events WHERE audience = 'leadership')")
+    if "stock_taken" not in [r[1] for r in conn.execute("PRAGMA table_info(comp_pack_items)")]:
+        conn.execute("ALTER TABLE comp_pack_items ADD COLUMN stock_item_id INTEGER REFERENCES comp_items(id) ON DELETE SET NULL")
+        conn.execute("ALTER TABLE comp_pack_items ADD COLUMN stock_taken INTEGER NOT NULL DEFAULT 0")
     conn.commit()
     conn.close()

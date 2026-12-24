@@ -1,0 +1,30 @@
+{# Pieces shared by the inventory list and an item's page. #}
+{% macro unit(i, n) %}{{ n }}{% if i.unit %} {{ i.unit }}{% endif %}{% endmacro %}
+{% macro team_pick(selected='') %}<select name="subteam"><option value="">Whole team</option>{% for t in all_subteams %}<option value="{{ t }}"{% if t == selected %} selected{% endif %}>{{ t }}</option>{% endfor %}</select>{% endmacro %}
+{% macro item_dialog(lists, item=None) %}
+{% for k, values in lists.items() %}<datalist id="list-{{ k }}">{% for v in values %}<option value="{{ v }}">{% endfor %}</datalist>{% endfor %}
+<dialog id="item-form" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.stock_edit', item_id=item.id) if item else url_for('comp.stock_add') }}"><h2>{{ 'Edit' if item else 'Add an item' }}</h2>
+    <label class="send-to">Name <input type="text" name="name" maxlength="120" required value="{{ item.name if item }}"></label>
+    <div class="comp-two">
+      {% if not item %}<label class="send-to">How many <input type="number" name="quantity" min="0" max="99999" inputmode="numeric" value="1"></label>{% endif %}
+      <label class="send-to">Unit <input type="text" name="unit" maxlength="30" placeholder="boxes, ft…" value="{{ item.unit if item }}"></label>
+      <label class="send-to">Running low at <input type="number" name="low_at" min="0" max="99999" inputmode="numeric" placeholder="Never" value="{{ item.low_at if item and item.low_at is not none }}"></label>
+      <label class="send-to">Subteam {{ team_pick(item.subteam if item else '') }}</label>
+      <label class="send-to">Category <input type="text" name="category" maxlength="60" list="list-category" value="{{ item.category if item }}"></label></div>
+    <label class="send-to">Where it's kept <input type="text" name="location" maxlength="120" list="list-location" value="{{ item.location if item }}"></label>
+    <label class="send-to">Supplier link <input type="text" name="link" maxlength="500" inputmode="url" autocapitalize="none" value="{{ item.link if item }}"></label>
+    <label class="send-to">Notes <input type="text" name="notes" maxlength="500" value="{{ item.notes if item }}"></label>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Save</button></div></form>
+</dialog>
+{% endmacro %}
+{% macro ask_button(i, label='Order more') %}<button type="button" class="ghost" data-dialog="order-more" data-text="{{ i.name }}" data-values='{{ {"item_id": i.id, "quantity": 1}|tojson }}' aria-label="{{ label }}: {{ i.name }}">{{ label }}</button>{% endmacro %}
+{% macro ask_dialog(view='', back='') %}
+<dialog id="order-more" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.order_add') }}"><h2>Order more</h2><p data-text></p>
+    <input type="hidden" name="item_id"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="back" value="{{ back }}">
+    <label class="send-to">How many <input type="number" name="quantity" min="1" max="99999" inputmode="numeric" required></label>
+    <label class="send-to">Anything to know <input type="text" name="notes" maxlength="300" placeholder="Optional"></label>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Put it on the list</button></div></form>
+</dialog>
+{% endmacro %}

@@ -1,0 +1,6 @@
+<section class="comp-ride" aria-label="Inventory">
+  <div class="dash-top"><h2 class="section-title">Inventory</h2>
+    <a class="tile primary" href="{{ url_for('comp.stock') }}">Open inventory</a></div>
+  <div class="card">{% if inv['items'] or inv.needed or inv.ordered %}<strong>{{ inv['items']|length }} item{{ '' if inv['items']|length == 1 else 's' }}{% if inv.low %} · {{ inv.low|length }} running low{% endif %}{% if inv.needed %} · {{ inv.needed|length }} to order{% endif %}{% if inv.ordered %} · {{ inv.ordered|length }} coming{% endif %}</strong>
+    {% else %}<p class="muted">Nothing in the inventory yet.</p>{% endif %}</div>
+</section>

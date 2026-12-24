@@ -3,7 +3,7 @@ from itertools import zip_longest
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import carpool, logic, packing, rooms
+from . import carpool, inventory, logic, packing, rooms
 from .host import main as m
 
 bp = Blueprint("comp", __name__, url_prefix="/comp", template_folder="templates", static_folder="static",
@@ -36,10 +36,12 @@ def show(comp, comps):
     upcoming = [s for s in shifts if s["status"] == "upcoming"]
     trips = carpool.list_trips(me, comp) if comp else []
     pack = packing.overview(me, comp) if comp else None
+    inv = inventory.overview(me)
     return render_template(
         "comp/home.html", active="comp", comp=comp, comps=comps, plans=plans, today=m.today().isoformat(), shifts=shifts,
         rooms=rooms.overview(comp) if comp and comp["travel"] == "overnight" and rooms.can_manage(me) else None,
-        trips=trips, pack=pack, attention=needs_attention(me, comp, trips, pack) if comp else [],
+        trips=trips, pack=pack, inv=inv, attention=(needs_attention(me, comp, trips, pack) if comp else []) + [
+            (url_for("comp.stock", view=view), text) for view, text in inventory.attention(me, inv)],
         on_now=[s for s in shifts if s["status"] == "now"],
         up_next=[s for s in upcoming if s["starts_at"] == upcoming[0]["starts_at"]],
         my_shifts=[s for s in shifts if s["member_id"] == me["id"]],
@@ -313,6 +315,7 @@ def pack(comp_id):
     have = {packing._key(i["name"], i["bin"]) for i in found["items"]}
     return render_template("comp/packing.html", active="comp", comp=comp, pack=found, people=m.list_people(), standard=standard,
                            by="person" if request.args.get("by") == "person" else "bin", home_labels=packing.HOME,
+                           stock=inventory.list_items() if packing.can_edit(me) and comp["status"] != "upcoming" else [],
                            missing=sum(packing._key(i["name"], i["bin"]) not in have for i in standard),
                            bin_names=sorted({i["bin"] for i in [*found["items"], *standard] if i["bin"]}))
 
@@ -369,13 +372,13 @@ def pack_delete(item_id):
 @bp.post("/packing/<int:item_id>/check")
 @m.require_role()
 def pack_check(item_id):
-    """packed=1 or 0, or home=home, used, lost or blank."""
+    """packed=1 or 0, or home=home, used, lost or blank. Used or lost can come off an inventory item too."""
     me, item, f = m.current_member(), packing.get_item(item_id), request.form
     comp, error = logic.get_competition(me, item["competition_id"]), None
     if "home" in f:
-        error = packing.set_home(me, comp, item, f["home"])
+        error = packing.set_home(me, comp, item, f["home"], *((m.to_int(f["stock_item_id"]) or 0, m.to_int(f.get("stock_taken"))) if f.get("stock_item_id") else ()))
     elif f.get("packed") in ("0", "1"):
-        packing.set_packed(me, item, f["packed"] == "1")
+        error = packing.set_packed(me, item, f["packed"] == "1")
     return pack_page(comp["id"], error, item_id, f.get("by"))
 
 
@@ -407,3 +410,127 @@ def pack_list_delete(item_id):
     item = packing.get_item(item_id, "comp_pack_template")
     flash(packing.delete(m.current_member(), item) or f"{item['name']} is off the standard list.")
     return redirect(url_for("comp.pack_list"))
+
+
+# ---------------------------------------------------------------- inventory
+VIEWS = {"have": "Have", "low": "Running low", "order": "To order", "coming": "Coming"}
+
+
+def stock_page(message=None, view=None, item_id=None):
+    """Back to the list, or to one item."""
+    if message:
+        flash(message)
+    if item_id:
+        return redirect(url_for("comp.stock_item", item_id=item_id))
+    return redirect(url_for("comp.stock", view=view if view in VIEWS and view != "have" else None))
+
+
+def pick_lists(items):
+    return {k: sorted({i[k] for i in items if i[k]}, key=str.lower) for k in ("category", "location")}
+
+
+@bp.get("/inventory")
+@m.require_role()
+def stock():
+    inv = inventory.overview(m.current_member())
+    view = request.args.get("view")
+    return render_template("comp/inventory.html", active="comp", inv=inv, view=view if view in VIEWS else "have", views=VIEWS,
+                           lists=pick_lists(inv["items"]), counts={"have": len(inv["items"]), "low": len(inv["low"]),
+                                                                  "order": len(inv["needed"]), "coming": len(inv["ordered"])})
+
+
+@bp.post("/inventory")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def stock_add():
+    error, _ = inventory.save_item(m.current_member(), request.form)
+    return stock_page(error or f"Added {request.form['name'].strip()}.")
+
+
+@bp.get("/inventory/<int:item_id>")
+@m.require_role()
+def stock_item(item_id):
+    me, item = m.current_member(), inventory.get_item(item_id)
+    return render_template("comp/item.html", active="comp", item=item, history=inventory.history(item_id), lists=pick_lists(inventory.list_items()),
+                           orders=inventory.list_orders(me, "o.item_id = ? AND o.status != 'arrived'", (item_id,)), status=inventory.STATUS)
+
+
+@bp.post("/inventory/<int:item_id>")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def stock_edit(item_id):
+    error, _ = inventory.save_item(m.current_member(), request.form, inventory.get_item(item_id))
+    return stock_page(error or "Saved.", item_id=item_id)
+
+
+@bp.post("/inventory/<int:item_id>/delete")
+@m.require_role("captain")
+def stock_delete(item_id):
+    item = inventory.get_item(item_id)
+    return stock_page(inventory.delete_item(m.current_member(), item) or f"{item['name']} is out of the inventory.")
+
+
+@bp.post("/inventory/<int:item_id>/stock")
+@m.require_role()
+def stock_change(item_id):
+    """+ and - on a card (from=list), or an amount typed on the item's page."""
+    f, item = request.form, inventory.get_item(item_id)
+    error = inventory.adjust(m.current_member(), item, f.get("how"), f.get("amount"), f.get("note"))
+    if f.get("from") == "list":
+        return stock_page(error, f.get("view"))
+    return stock_page(error or "Saved.", item_id=item_id)
+
+
+@bp.route("/inventory/import", methods=["GET", "POST"])
+@m.require_role(*m.LEADERSHIP_ROLES)
+def stock_import():
+    """Choose a file or paste, look at what would happen, then save. Nothing is stored until then."""
+    preview, status = None, 200
+    if request.method == "POST":
+        f, file = request.form, request.files.get("file")
+        if f.get("save"):
+            error, n = inventory.import_csv(m.current_member(), f.get("csv"))
+            if not error:
+                return stock_page(f"Added {n} item{'' if n == 1 else 's'}.")
+        else:
+            text = inventory.decode(file.read(inventory.MAX_CSV * 4)) if file and file.filename else f.get("csv")
+            error, preview = inventory.read_csv(text) if text is not None else ("That isn't a CSV file. In your spreadsheet, choose Download or Save as, then CSV.", None)
+        if error:
+            flash(error)
+            status = 400
+    return render_template("comp/import.html", active="comp", plan=preview), status  # base.html has its own "preview"
+
+
+@bp.post("/orders")
+@m.require_role()
+def order_add():
+    f = request.form
+    error, _ = inventory.ask(m.current_member(), f)
+    item_id = m.to_int(f.get("back"))
+    return stock_page(error or "It's on the list to order.", f.get("view") if error else "order", item_id)
+
+
+@bp.post("/orders/<int:order_id>")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def order_edit(order_id):
+    me = m.current_member()
+    order = inventory.get_order(me, order_id)
+    error = inventory.update_order(me, order, request.form)
+    return stock_page(error or "Saved.", "order" if order["status"] == "needed" else "coming")
+
+
+@bp.post("/orders/<int:order_id>/arrived")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def order_arrived(order_id):
+    me = m.current_member()
+    order = inventory.get_order(me, order_id)
+    error, item_id, new = inventory.receive(me, order, request.form.get("quantity"))
+    if new:
+        return stock_page(f"{order['name']} is in the inventory now. Say where it's kept with Edit.", item_id=item_id)
+    return stock_page(error or f"Added to {order['name']}.", "coming")
+
+
+@bp.post("/orders/<int:order_id>/delete")
+@m.require_role()
+def order_delete(order_id):
+    me = m.current_member()
+    order = inventory.get_order(me, order_id)
+    return stock_page(inventory.delete_order(me, order) or f"{order['name']} is off the list.", "order" if order["status"] == "needed" else "coming")

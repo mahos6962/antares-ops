@@ -1,0 +1,31 @@
+{% extends "comp/_page.html" %}
+{% set names = {'name': 'Name', 'category': 'Category', 'subteam': 'Subteam', 'quantity': 'How many', 'unit': 'Unit', 'location': "Where it's kept", 'low_at': 'Running low at', 'link': 'Supplier link', 'notes': 'Notes'} %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.stock') }}">&larr; Back to Inventory</a>
+<h1 class="hello">{{ 'Check it before saving' if plan else 'Import from a spreadsheet' }}</h1>
+{% if plan %}
+<section class="card">
+  <p><strong>{{ plan.new }} to add{% if plan.skip %} · {{ plan.skip }} skipped{% endif %}{% if plan.problem %} · {{ plan.problem }} with a problem{% endif %}</strong></p>
+  <p class="muted">Nothing is saved yet.{% if plan.skip or plan.problem %} Skipped rows and rows with a problem won't be added.{% endif %}</p>
+  <p class="muted">Columns used: {% for field, title in plan.columns %}{{ title }}{% if title|lower != names[field]|lower %} (as {{ names[field] }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}.{% if plan.ignored %} Not used: {{ plan.ignored|join(', ') }}.{% endif %}</p>
+  <div class="comp-buttons">
+    {% if plan.new %}<form method="post"><input type="hidden" name="save" value="1"><textarea name="csv" hidden>
+{{ plan.text }}</textarea><button type="submit">Add {{ plan.new }} item{{ '' if plan.new == 1 else 's' }}</button></form>{% endif %}
+    <a class="comp-link" href="{{ url_for('comp.stock_import') }}">Start over</a></div>
+</section>
+<section class="card">
+  {% for state in ('problem', 'new', 'skip') %}{% for r in plan['rows'] if r.state == state %}
+  <div class="comp-item"><div class="comp-what"><strong>{{ r.name or 'Row ' ~ r.line }}</strong>{% if state == 'new' %} × {{ r.quantity }}{% if r.fields.unit %} {{ r.fields.unit }}{% endif %}<div class="muted">{{ [r.fields.category, r.fields.location, r.fields.subteam or 'Whole team']|select|join(' · ') }}</div>{% endif %}{% if r.note %}<div class="{{ 'comp-warn' if state == 'problem' else 'muted' }}">{{ r.note }}{% if state == 'problem' %} (line {{ r.line }}){% endif %}</div>{% endif %}</div>
+    <span class="badge{{ {'problem': ' not_coming', 'new': ' present', 'skip': ''}[state] }}">{{ {'problem': '✕ Problem', 'new': '+ Add', 'skip': 'Skip'}[state] }}</span></div>
+  {% endfor %}{% endfor %}
+</section>
+{% else %}
+<section class="card">
+  <p>The first row has to be headings. Only <strong>Name</strong> is needed. These are understood too: {{ names.values()|reject('equalto', 'Name')|join(', ') }}. You'll see everything before it's saved.</p>
+  <form method="post" enctype="multipart/form-data">
+    <label class="comp-label">CSV file <input type="file" name="file" accept=".csv,.tsv,.txt,text/csv"></label>
+    <label class="comp-label">Or copy rows from your sheet and paste them here <textarea name="csv" rows="6"></textarea></label>
+    <button type="submit">Show me first</button></form>
+</section>
+{% endif %}
+{% endblock %}

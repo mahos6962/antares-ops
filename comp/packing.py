@@ -7,7 +7,7 @@ import re
 
 from flask import abort
 
-from . import logic
+from . import inventory, logic
 from .host import main as m
 
 HOME = {"home": "Back home", "used": "Used up", "lost": "Lost"}
@@ -183,18 +183,19 @@ def assign_bin(me, comp, bin_, owner_id):
 
 # ---------------------------------------------------------------- checking things off
 def set_packed(me, item, packed):
-    """Anyone can. Unpacking something also clears whether it came home. Says who did it first, not last."""
+    """Anyone can. Unpacking something also clears whether it came home. Says who did it first, not last. Returns an error or None."""
     with m.db() as conn:
         if packed:
             conn.execute("UPDATE comp_pack_items SET packed_by = ?, packed_at = ? WHERE id = ? AND packed_at IS NULL",
                          (me["id"], m.now(), item["id"]))
-        else:
-            conn.execute("UPDATE comp_pack_items SET packed_by = NULL, packed_at = NULL, home = '', home_by = NULL, home_at = NULL "
-                         "WHERE id = ?", (item["id"],))
+        elif not conn.execute("UPDATE comp_pack_items SET packed_by = NULL, packed_at = NULL, home = '', home_by = NULL, home_at = NULL "
+                              "WHERE id = ? AND home NOT IN ('used', 'lost')", (item["id"],)).rowcount:
+            return "That was marked used or lost. Undo that first."
 
 
-def set_home(me, comp, item, home):
-    """home: 'home' (anyone), 'used' or 'lost' (leadership), or '' to undo. Returns an error or None."""
+def set_home(me, comp, item, home, stock_item_id=None, amount=None):
+    """home: 'home' (anyone), 'used' or 'lost' (leadership), or '' to undo. Used or lost can also take `amount` off an
+    inventory item; undoing puts it back. Returns an error or None."""
     if home and home not in HOME:
         return f"home must be one of: {', '.join(HOME)}"
     if comp["status"] == "upcoming":
@@ -202,8 +203,22 @@ def set_home(me, comp, item, home):
     if "used" in (home, item["home"]) or "lost" in (home, item["home"]):
         if not can_edit(me):
             return "Only captains and leadership can say something was used or lost."
-    with m.db() as conn:
-        done = conn.execute("UPDATE comp_pack_items SET home = ?, home_by = ?, home_at = ? WHERE id = ? AND packed_at IS NOT NULL "
-                            "AND home = ?", (home, me["id"] if home else None, m.now() if home else None, item["id"], item["home"])).rowcount
-    if not done:
-        return "That just changed. Take another look."
+    if stock_item_id is not None and home not in ("used", "lost"):
+        return "Only used or lost things come off the inventory."
+    conn = m.db()
+    conn.execute("BEGIN IMMEDIATE")
+    error, taken = None, amount if stock_item_id is not None else 0
+    now = conn.execute("SELECT * FROM comp_pack_items WHERE id = ?", (item["id"],)).fetchone()
+    if now is None or now["packed_at"] is None or now["home"] != item["home"]:
+        error = "That just changed. Take another look."
+    else:
+        if now["stock_taken"] and now["stock_item_id"]:
+            inventory.give_back(conn, me, now["stock_item_id"], now["stock_taken"], comp["name"])
+        if stock_item_id is not None:
+            error = inventory.take(conn, me, stock_item_id, amount, "pack_" + home, comp["name"])
+    if error:
+        conn.rollback()
+        return error
+    conn.execute("UPDATE comp_pack_items SET home = ?, home_by = ?, home_at = ?, stock_item_id = ?, stock_taken = ? WHERE id = ?",
+                 (home, me["id"] if home else None, m.now() if home else None, stock_item_id, taken, item["id"]))
+    conn.commit()

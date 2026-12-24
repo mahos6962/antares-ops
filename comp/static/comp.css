@@ -133,3 +133,31 @@
 .comp .comp-tick.on { background: var(--green-tint); color: var(--green); border-color: var(--green); }
 .comp-dialog textarea { width: 100%; }
 .comp-dialog input[type=checkbox] { width: auto; }
+
+/* Inventory */
+.comp input[type=search] { min-height: 44px; font-size: 1rem; width: 100%; }
+.comp input[type=file] { min-height: 44px; font: inherit; max-width: 100%; }
+.comp-dialog [hidden] { display: none !important; }
+.comp-packtop:has(.comp-search) { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; }
+.comp-packtop:has(.comp-search) label { display: flex; flex-direction: column; gap: .2rem; }
+.comp .comp-search { flex: 1 1 220px; }
+.comp-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+.comp-views .comp-seg { justify-content: center; gap: .4rem; padding: 0 .5rem; }
+.comp-n { font-weight: 400; }
+.comp .comp-name { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.comp-stock > .comp-item .comp-buttons { margin-left: auto; }
+.comp-stock .comp-what { flex-basis: 120px; }
+.card > .comp-item:first-child { border-top: 0; }
+.comp-stepper { display: flex; align-items: center; gap: .3rem; }
+.comp .comp-step { width: 48px; padding: 0; font-size: 1.4rem; line-height: 1; }
+.comp .comp-step:disabled { opacity: .4; }
+.comp-count { min-width: 3.5rem; text-align: center; font-size: 1.1rem; }
+.comp-big { font-size: 2rem; font-weight: 700; }
+.comp .comp-label { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .8rem; font-weight: 600; }
+.comp-label select, .comp-label input[type=text], .comp-label input[type=number] { width: 100%; max-width: none; }
+.comp-dialog .btns { flex-wrap: wrap; }
+@media (min-width: 700px) { .comp-views { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1000px) {
+  .comp-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.5rem; align-items: start; }
+  .comp-stock { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 0 2.5rem; }
+}

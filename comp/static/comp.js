@@ -10,7 +10,10 @@
     b.addEventListener('click', function () { b.closest('dialog').close(); });
   });
   document.querySelectorAll('form[data-confirm]').forEach(function (f) {
-    f.addEventListener('submit', function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+    if (!f.closest('#stock')) f.addEventListener('submit', function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+  });
+  document.addEventListener('submit', function (e) {  // the inventory list is replaced as you use it, so ask from out here
+    if (e.target.matches('#stock form[data-confirm]') && !confirm(e.target.dataset.confirm)) e.preventDefault();
   });
   // Carpool: picking a day fills in its date and leaving time.
   document.querySelectorAll('[data-trip-day]').forEach(function (s) {
@@ -58,9 +61,52 @@
     });
     document.getElementById('pack-none').hidden = any;
   }
-  document.addEventListener('change', function (e) { if (e.target.id === 'pack-show') packShow(); });
+  function takeAmount(from) {
+    var box = from.form.querySelector('[data-amount]');
+    box.hidden = !from.value;
+    box.querySelector('input').required = !!from.value;
+  }
+  // Inventory: search and subteam. The subteam stays picked while you move between views.
+  var find = document.getElementById('stock-find'), team = document.getElementById('stock-team');
+  function stockShow() {
+    if (!find) return;
+    var words = find.value.trim().toLowerCase().split(/\s+/), any = false, on = find.value.trim() || team.value;
+    document.querySelectorAll('#stock .comp-bin').forEach(function (bin) {
+      var seen = false;
+      bin.querySelectorAll('.comp-item').forEach(function (i) {
+        i.hidden = !!(team.value && i.dataset.team !== team.value) || !words.every(function (w) { return i.dataset.find.indexOf(w) >= 0; });
+        seen = seen || !i.hidden;
+      });
+      bin.hidden = !seen;
+      any = any || seen;
+    });
+    document.getElementById('stock-none').hidden = any || !on || !document.querySelector('#stock .comp-bin');
+  }
+  if (find) {
+    try { team.value = sessionStorage.getItem('comp-team') || ''; } catch (e) { /* private browsing */ }
+    find.addEventListener('input', stockShow);
+    team.addEventListener('change', function () {
+      try { sessionStorage.setItem('comp-team', team.value); } catch (e) { /* private browsing */ }
+      stockShow();
+    });
+    window.addEventListener('pageshow', stockShow);
+    stockShow();
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-dialog]');
+    if (!b) return;
+    var box = document.getElementById(b.dataset.dialog), form = box.querySelector('form');
+    if (b.dataset.action) form.action = b.dataset.action;
+    box.querySelector('[data-text]').textContent = b.dataset.text;
+    fill(form, JSON.parse(b.dataset.values));
+    box.showModal();
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'pack-show') packShow();
+    if (e.target.name === 'stock_item_id') takeAmount(e.target);
+  });
   document.addEventListener('submit', function (e) {
-    var f = e.target, list = document.getElementById('packing');
+    var f = e.target, list = document.querySelector('#packing, #stock');
     if (!f.matches('[data-check]') || !list) return;
     e.preventDefault();
     var button = f.querySelector('button'), id = f.closest('.comp-item').id, label = button.getAttribute('aria-label');
@@ -69,13 +115,14 @@
       if (!r.ok) throw r;
       return r.text();
     }).then(function (html) {
-      var page = new DOMParser().parseFromString(html, 'text/html'), fresh = page.getElementById('packing');
+      var page = new DOMParser().parseFromString(html, 'text/html'), fresh = page.getElementById(list.id);
       if (!fresh) { location.reload(); return; }
-      var show = document.getElementById('pack-show').value;
+      var show = (document.getElementById('pack-show') || {}).value;
       page.querySelectorAll('.flash').forEach(function (n) { fresh.prepend(n); });
       list.replaceWith(fresh);
       if (document.getElementById('pack-show')) document.getElementById('pack-show').value = show;
       packShow();
+      stockShow();
       var again = [].slice.call(document.querySelectorAll('#' + id + ' button')).find(function (b) { return b.getAttribute('aria-label') === label; });
       if (again) again.focus({preventScroll: true});
     }).catch(function () {
@@ -98,6 +145,13 @@
     } else {
       form.action = b.dataset.gone;
       text.textContent = b.dataset.name;
+      var from = form.elements.stock_item_id;
+      if (from) {  // suggest the inventory item with the same name; nothing changes until a button is pressed
+        var same = [].slice.call(from.options).find(function (o) { return (o.dataset.name || '').toLowerCase() === b.dataset.name.toLowerCase(); });
+        from.value = same ? same.value : '';
+        form.elements.stock_taken.value = b.dataset.count;
+        takeAmount(from);
+      }
     }
     box.showModal();
   });

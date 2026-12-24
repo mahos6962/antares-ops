@@ -18,7 +18,7 @@ EDITORS = {"leadership", "lead", "captain"}
 class CompTest(unittest.TestCase):
     def setUp(self):
         self.c = A.connect()
-        for t in ("comp_pack_items", "comp_pack_template", "comp_room_people", "comp_rooms", "comp_riders", "comp_cars", "comp_trips", "comp_pit_shifts", "comp_days", "comp_competitions", "events", "members"):
+        for t in ("comp_stock_log", "comp_orders", "comp_items", "comp_pack_items", "comp_pack_template", "comp_room_people", "comp_rooms", "comp_riders", "comp_cars", "comp_trips", "comp_pit_shifts", "comp_days", "comp_competitions", "events", "members"):
             self.c.execute(f"DELETE FROM {t}")
         self.ids = {}
         for name, roles in PEOPLE.items():
@@ -665,7 +665,10 @@ class CompTest(unittest.TestCase):
             check = f"/packing/{drill}/check"
             for b, code in (({"packed": True}, 200), ({"home": "home"}, 200), ({"home": None}, 200), ({"home": "lost"}, 200 if ok else 400)):
                 self.assertEqual(self.api(who, "PUT", check, b).status_code, code, (who, b))
-            self.api(who, "PUT", check, {"packed": False})
+            if ok:  # used or lost has to be undone before unpacking, so nobody can quietly clear it
+                self.assertEqual(self.api("member", "PUT", check, {"packed": False}).status_code, 400)
+                self.api(who, "PUT", check, {"home": None})
+            self.assertEqual(self.api(who, "PUT", check, {"packed": False}).status_code, 200)
         self.api("captain", "PUT", check, {"packed": True}), self.api("captain", "PUT", check, {"home": "used"})
         self.assertEqual(self.api("member", "PUT", check, {"home": ""}).status_code, 400)  # nor undo it
         self.assertEqual(self.web(None).post(f"/comp/packing/{drill}/check", data={"packed": "0"}).status_code, 302)
@@ -730,6 +733,185 @@ class CompTest(unittest.TestCase):
         self.assertIsNone(self.item(comp, "Drill")["home"])
         self.web("captain").post(f"/roster/{self.ids['member']}/delete")
         self.assertIsNone(self.item(comp, "Drill")["owner_id"])
+
+    # ---- inventory
+    def stock(self, name="Zip ties", quantity=10, **extra):
+        r = self.api("captain", "POST", "/inventory", {"name": name, "quantity": quantity, **extra})
+        self.assertEqual(r.status_code, 200, r.json)
+        return r.json["id"]
+
+    def left(self, item_id):
+        """The quantity, after checking the history adds up to it."""
+        q = self.one("SELECT quantity FROM comp_items WHERE id = ?", item_id)[0]
+        self.assertEqual(q, self.one("SELECT COALESCE(SUM(change), 0) FROM comp_stock_log WHERE item_id = ?", item_id)[0])
+        last = self.one("SELECT quantity FROM comp_stock_log WHERE item_id = ? ORDER BY id DESC", item_id)
+        self.assertEqual(q, last[0] if last else 0)
+        return q
+
+    def test_inventory_permissions(self):
+        for who in PEOPLE:
+            ok, w = who in EDITORS, self.web(who)
+            want, code = (302 if ok else 403), (200 if ok else 403)
+            i = self.stock(f"Thing {who}")
+            for view in ("", "?view=low", "?view=order", "?view=coming", "?view=nope"):
+                self.assertEqual(w.get("/comp/inventory" + view).status_code, 200)
+            page = w.get(f"/comp/inventory/{i}").get_data(as_text=True)
+            self.assertEqual(("Counted them all" in page, "Delete this item" in page), (ok, who == "captain"))
+            self.assertEqual("+ Add item" in w.get("/comp/inventory").get_data(as_text=True), ok)
+            # anyone: use, add, ask
+            for how, c in (("use", 200), ("add", 200), ("lost", 200 if ok else 400), ("count", 200 if ok else 400)):
+                self.assertEqual(self.api(who, "POST", f"/inventory/{i}/stock", {"how": how, "amount": 2}).status_code, c, (who, how))
+            self.assertEqual(w.post(f"/comp/inventory/{i}/stock", data={"how": "use", "amount": 1, "from": "list"}).status_code, 302)
+            o = self.api(who, "POST", "/orders", {"item_id": i, "quantity": 3}).json["id"]
+            # leadership: edit, import, orders
+            self.assertEqual(w.post("/comp/inventory", data={"name": f"By {who}"}).status_code, want)
+            self.assertEqual(w.post(f"/comp/inventory/{i}", data={"name": f"Thing {who}"}).status_code, want)
+            self.assertEqual(w.get("/comp/inventory/import").status_code, code)
+            self.assertEqual(w.post("/comp/inventory/import", data={"csv": f"name\nCsv {who}", "save": "1"}).status_code, want)
+            self.assertEqual(self.api(who, "POST", "/inventory", {"name": f"Api {who}"}).status_code, code)
+            self.assertEqual(self.api(who, "PATCH", f"/inventory/{i}", {"unit": "ft"}).status_code, code)
+            self.assertEqual(self.api(who, "POST", "/inventory/import", {"csv": "name\nX"}).status_code, code)
+            self.assertEqual(self.api(who, "PATCH", f"/orders/{o}", {"status": "ordered"}).status_code, code)
+            if not ok:
+                self.assertEqual(w.post(f"/comp/orders/{o}", data={"quantity": 1, "status": "ordered"}).status_code, 403)
+                self.api("captain", "PATCH", f"/orders/{o}", {"status": "ordered"})
+                self.assertEqual(self.api(who, "DELETE", f"/orders/{o}").status_code, 403)  # their own, but it's ordered now
+            self.assertEqual(self.api(who, "POST", f"/orders/{o}/arrived").status_code, code)
+            if not ok:
+                self.assertEqual(w.post(f"/comp/orders/{o}/arrived", data={"quantity": 1}).status_code, 403)
+            # captains: delete
+            self.assertEqual(self.api(who, "DELETE", f"/inventory/{i}").status_code, 200 if who == "captain" else 403)
+            self.assertEqual(w.post(f"/comp/inventory/{self.stock('Del ' + who)}/delete").status_code, 302 if who == "captain" else 403)
+        i = self.stock()
+        o = self.api("member", "POST", "/orders", {"name": "Glue"}).json["id"]
+        self.assertEqual(self.api("other", "DELETE", f"/orders/{o}").status_code, 403)
+        self.assertEqual(self.api("member", "DELETE", f"/orders/{o}").status_code, 200)  # changed their mind
+        self.assertIn("/login", self.web(None).post(f"/comp/inventory/{i}/stock", data={"how": "use", "amount": 1}).headers["Location"])
+        self.web("captain", f"lead:{self.ids['lead']}").post(f"/comp/inventory/{i}/stock", data={"how": "use", "amount": 1})
+        self.assertEqual(self.left(i), 10)
+
+    def test_inventory_counts_and_history(self):
+        i = self.stock(quantity=3, low_at=1)
+        w = self.web("member")
+        for how in ("use", "use", "use", "use"):  # the fourth has nothing left to use
+            w.post(f"/comp/inventory/{i}/stock", data={"how": how, "amount": 1, "from": "list"})
+        self.assertEqual(self.left(i), 0)
+        self.assertEqual(len(self.api("member", "GET", f"/inventory/{i}").json["history"]), 2)  # taps in a row are one line
+        self.assertEqual(self.api("member", "POST", f"/inventory/{i}/stock", {"how": "use", "amount": 1}).status_code, 400)
+        self.api("other", "POST", f"/inventory/{i}/stock", {"how": "add", "amount": 5, "note": "Found a box"})
+        self.assertEqual(self.api("member", "POST", f"/inventory/{i}/stock", {"how": "use", "amount": 6}).status_code, 400)
+        for bad in (0, -1, "x", None, 1.5, 100000):
+            self.assertEqual(self.api("member", "POST", f"/inventory/{i}/stock", {"how": "add", "amount": bad}).status_code, 400, bad)
+        self.api("lead", "POST", f"/inventory/{i}/stock", {"how": "count", "amount": 2})
+        self.assertEqual(self.left(i), 2)
+        h = self.api("member", "GET", f"/inventory/{i}").json["history"]
+        self.assertEqual([(x["change"], x["quantity"], x["reason"]) for x in h], [(-3, 2, "count"), (5, 5, "add"), (-3, 0, "use"), (3, 3, "new")])
+        self.assertEqual((h[1]["who"], h[1]["note"]), ("Test other", "Found a box"))
+        self.assertEqual(self.api("lead", "PATCH", f"/inventory/{i}", {"quantity": 50}).status_code, 400)
+        # rules for items
+        for b in ({"name": ""}, {"name": "zip TIES"}, {"name": "A", "subteam": "Nope"}, {"name": "A", "link": "javascript:alert(1)"}, {"name": "A", "low_at": -1}, {"name": "A", "quantity": "x"}):
+            self.assertEqual(self.api("lead", "POST", "/inventory", b).status_code, 400, b)
+        self.assertEqual(self.api("lead", "PATCH", f"/inventory/{i}", {"link": "example.com/x"}).json["link"], "https://example.com/x")
+        self.web("captain").post(f"/roster/{self.ids['other']}/delete")
+        self.assertIn("Someone", self.web("member").get(f"/comp/inventory/{i}").get_data(as_text=True))
+
+    def test_running_low_and_orders(self):
+        i = self.stock(quantity=2, low_at=2)
+        self.stock("Never low", 0)
+        low = lambda: [x["name"] for x in self.api("member", "GET", "/inventory").json["items"] if x["running_low"]]  # noqa: E731
+        self.assertEqual(low(), ["Zip ties"])
+        self.assertIn("1 thing is running low and not on order", self.web("lead").get("/comp").get_data(as_text=True))  # with no competitions too
+        self.assertNotIn("running low and not", self.web("member").get("/comp").get_data(as_text=True))
+        o = self.api("member", "POST", "/orders", {"name": "zip ties", "quantity": 20}).json  # found by name
+        self.assertEqual((o["item_id"], o["status"]), (i, "needed"))
+        self.assertEqual(self.api("other", "POST", "/orders", {"item_id": i}).status_code, 400)  # already asked for
+        home = self.web("lead").get("/comp").get_data(as_text=True)
+        self.assertNotIn("running low and not", home)
+        self.assertIn("1 thing to order.", home)
+        path = f"/orders/{o['id']}"
+        self.assertEqual(self.api("lead", "POST", path + "/arrived").status_code, 400)  # not ordered yet
+        late = (A.today() - timedelta(days=1)).isoformat()
+        self.web("lead").post("/comp" + path, data={"quantity": 25, "expected_on": late, "status": "ordered"})
+        self.assertIn("1 order is later than expected", self.web("lead").get("/comp").get_data(as_text=True))
+        for _ in range(2):  # both tap Arrived: it only counts once
+            self.web("lead").post(f"/comp{path}/arrived", data={"quantity": 24})
+        self.assertEqual((self.left(i), low()), (26, []))
+        self.assertEqual(self.api("captain", "DELETE", path).status_code, 400)
+        self.assertEqual(self.api("lead", "PATCH", path, {"status": "needed"}).status_code, 400)
+        # something new becomes an item when it arrives, and keeps its order if the item is deleted
+        n = self.api("member", "POST", "/orders", {"name": "Loctite", "subteam": A.SUBTEAMS[0], "quantity": 2, "link": "example.com"}).json["id"]
+        self.assertEqual(self.api("member", "POST", "/orders", {"name": "loctite", "subteam": A.SUBTEAMS[0]}).status_code, 400)
+        self.api("lead", "PATCH", f"/orders/{n}", {"status": "ordered"})
+        got = self.api("lead", "POST", f"/orders/{n}/arrived").json
+        new = self.api("lead", "GET", f"/inventory/{got['item_id']}").json
+        self.assertEqual((new["name"], new["quantity"], new["subteam"], new["link"]), ("Loctite", 2, A.SUBTEAMS[0], "https://example.com"))
+        self.api("captain", "PATCH", f"/inventory/{new['id']}", {"name": "Blue Loctite"})
+        self.api("captain", "DELETE", f"/inventory/{new['id']}")
+        self.assertIn("Blue Loctite", [x["name"] for x in self.api("lead", "GET", "/inventory").json["orders"]])
+
+    def test_two_people_at_once(self):
+        from threading import Thread
+        i = self.stock(quantity=5)
+        o = self.api("lead", "POST", "/orders", {"item_id": i, "quantity": 7}).json["id"]
+        self.api("lead", "PATCH", f"/orders/{o}", {"status": "ordered"})
+        codes = []
+        jobs = [Thread(target=lambda: codes.append(self.api("lead", "POST", f"/orders/{o}/arrived").status_code)) for _ in range(6)]
+        [t.start() for t in jobs], [t.join() for t in jobs]
+        self.assertEqual((sorted(codes), self.left(i)), ([200] + [400] * 5, 12))
+        codes.clear()
+        jobs = [Thread(target=lambda: codes.append(self.api("member", "POST", f"/inventory/{i}/stock", {"how": "use", "amount": 2}).status_code)) for _ in range(8)]
+        [t.start() for t in jobs], [t.join() for t in jobs]
+        self.assertEqual((codes.count(200), self.left(i)), (6, 0))
+
+    def test_import(self):
+        import io
+        self.stock("Drill")
+        text = f"Item,Qty,Team,Shelf,Min,Price,Link\nHex keys,\"1,200\",{A.SUBTEAMS[0].lower()},Drawer 2,5,$3,example.com\ndrill,1,,,,,\nBolts,lots,,,,,\nTape,,Nope,,,,not a link\ntape,3,,,,,\n,4,,,,,\n"
+        w = self.web("lead")
+        r = w.post("/comp/inventory/import", data={"file": (io.BytesIO(b"\xef\xbb\xbf" + text.encode()), "stock.csv")}, content_type="multipart/form-data")
+        page = r.get_data(as_text=True)
+        self.assertIn("2 to add · 2 skipped · 2 with a problem", page)
+        self.assertIn("Not used: Price", page)
+        self.assertNotIn("Viewing as", page)
+        self.assertEqual(self.count("comp_items"), 1)  # looking changes nothing
+        r = self.api("lead", "POST", "/inventory/import", {"csv": text}).json
+        self.assertEqual([x["state"] for x in r["rows"]], ["new", "skip", "problem", "new", "skip", "problem"])
+        for _ in range(2):  # pressing it twice adds them once
+            w.post("/comp/inventory/import", data={"csv": text, "save": "1"})
+        items = {x["name"]: x for x in self.api("lead", "GET", "/inventory").json["items"]}
+        self.assertEqual(set(items), {"Drill", "Hex keys", "Tape"})
+        k = items["Hex keys"]
+        self.assertEqual((k["quantity"], k["subteam"], k["location"], k["low_at"], k["link"]), (1200, A.SUBTEAMS[0], "Drawer 2", 5, "https://example.com"))
+        self.assertEqual((self.left(k["id"]), items["Tape"]["subteam"]), (1200, ""))
+        self.assertEqual(self.api("lead", "POST", "/inventory/import", {"csv": "Name\tQty\nPasted\t4", "save": True}).json["added"], 1)
+        for bad in ("", "Color,Size\nred,1", "name\n" + "x\n" * 1001):
+            self.assertEqual(self.api("lead", "POST", "/inventory/import", {"csv": bad}).status_code, 400)
+        r = w.post("/comp/inventory/import", data={"file": (io.BytesIO(b"PK\x03\x04\0\0"), "stock.xlsx")}, content_type="multipart/form-data")
+        self.assertIn("CSV file", r.get_data(as_text=True))
+
+    def test_packing_takes_from_inventory_once(self):
+        comp, _ = self.make(0)
+        i = self.stock("Batteries", 8)
+        self.api("lead", "POST", f"/competitions/{comp['id']}/packing", {"items": [{"name": "Batteries", "quantity": 6}]})
+        p = self.item(comp, "Batteries")["id"]
+        check, form = f"/packing/{p}/check", {"home": "used", "stock_item_id": i, "stock_taken": 6}
+        self.api("member", "PUT", check, {"packed": True})
+        self.assertEqual(self.left(i), 8)  # packing changes nothing
+        self.assertEqual(self.api("member", "PUT", check, form).status_code, 400)
+        self.assertEqual(self.api("lead", "PUT", check, {**form, "stock_taken": 9}).status_code, 400)  # more than there is
+        self.assertEqual(self.api("lead", "PUT", check, {**form, "home": "home"}).status_code, 400)
+        self.assertEqual((self.left(i), self.item(comp, "Batteries")["home"]), (8, None))
+        for _ in range(2):  # twice is still once
+            self.web("lead").post(f"/comp/packing/{p}/check", data=form)
+        self.assertEqual((self.left(i), self.item(comp, "Batteries")["stock_taken"]), (2, 6))
+        self.assertIn("6 off inventory", self.web("member").get(f"/comp/{comp['id']}/packing").get_data(as_text=True))
+        self.web("lead").post(f"/comp/packing/{p}/check", data={"home": ""})
+        self.assertEqual((self.left(i), self.item(comp, "Batteries")["stock_taken"]), (8, 0))
+        self.api("lead", "PUT", check, {"home": "lost"})  # without touching the inventory
+        self.assertEqual(self.left(i), 8)
+        self.api("lead", "PUT", check, {"home": None}), self.api("lead", "PUT", check, form)
+        self.api("captain", "DELETE", f"/inventory/{i}")
+        self.assertEqual(self.api("lead", "PUT", check, {"home": None}).status_code, 200)
 
     def test_openapi_covers_every_route(self):
         spec = self.api("member", "GET", "/openapi.json").json["paths"]

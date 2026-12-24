@@ -1,7 +1,7 @@
 """/api/comp: the same data and rules as the pages, with the app's bearer tokens and error format."""
 from flask import Blueprint, jsonify, request
 
-from . import carpool, logic, packing, rooms
+from . import carpool, inventory, logic, packing, rooms
 from .host import main as m
 
 bp = Blueprint("comp_api", __name__, url_prefix="/api/comp")
@@ -309,7 +309,8 @@ def packing_json(comp_id):
     return jsonify({"total": p["total"], "packed": p["packed"], "back": p["back"], "unowned": p["unowned"],
                     "bins": [count(g) for g in p["bins"]], "people": [count(g) for g in p["owners"]],
                     "items": [{"id": i["id"], **{k: i[k] for k in PACK_FIELDS}, "owner_id": i["owner_id"], "owner": i["owner"],
-                               "packed": i["packed"], "packed_by": i["packed_name"], "home": i["home"] or None} for i in p["items"]]})
+                               "packed": i["packed"], "packed_by": i["packed_name"], "home": i["home"] or None,
+                               "stock_item_id": i["stock_item_id"], "stock_taken": i["stock_taken"]} for i in p["items"]]})
 
 
 def standard_json():
@@ -372,9 +373,10 @@ def pack_check(item_id):
     item, comp = pack_item(item_id)
     error = None
     if "home" in b:
-        error = packing.set_home(me, comp, item, b["home"] or "")
+        stock = b.get("stock_item_id")
+        error = packing.set_home(me, comp, item, b["home"] or "", *((m.to_int(stock) or 0, m.to_int(b.get("stock_taken"))) if stock is not None else ()))
     elif isinstance(b.get("packed"), bool):
-        packing.set_packed(me, item, b["packed"])
+        error = packing.set_packed(me, item, b["packed"])
     else:
         error = "Send packed (true or false) or home."
     return m.api_error(400, error) if error else packing_json(comp["id"])
@@ -417,6 +419,132 @@ def pack_list_delete(item_id):
         return m.api_error(403, EDITORS_ONLY)
     packing.delete(me, packing.get_item(item_id, "comp_pack_template"))
     return standard_json()
+
+
+# ---------------------------------------------------------------- inventory
+def item_json(i):
+    return {"id": i["id"], "quantity": i["quantity"], **{k: i[k] for k in inventory.ITEM_FIELDS}, "running_low": i["low"], "open_order": i["order"]}
+
+
+def order_json(o):
+    return {k: o[k] for k in ("id", "item_id", "name", "subteam", "quantity", "status", "expected_on", "link", "notes", "requested_by", "requested_at",
+                              "ordered_at", "arrived_at", "arrived_quantity")}
+
+
+def stock_reply(item_id):
+    return jsonify({**item_json(inventory.get_item(item_id)), "history": [
+        {k: h[k] for k in ("change", "quantity", "reason", "note", "who", "at")} for h in inventory.history(item_id)]})
+
+
+def order_reply(order_id):
+    return jsonify(order_json(inventory.get_order(m.current_member(), order_id)))
+
+
+@bp.get("/inventory")
+@m.api_auth
+def stock():
+    inv = inventory.overview(m.current_member())
+    return jsonify({"items": [item_json(i) for i in inv["items"]],
+                    "orders": [order_json(o) for k in ("needed", "ordered", "arrived") for o in inv[k]]})
+
+
+@bp.post("/inventory")
+@m.api_auth
+def stock_create():
+    me = m.current_member()
+    if not inventory.can_edit(me):
+        return m.api_error(403, inventory.ONLY_EDITORS)
+    error, item_id = inventory.save_item(me, body())
+    return m.api_error(400, error) if error else stock_reply(item_id)
+
+
+@bp.get("/inventory/<int:item_id>")
+@m.api_auth
+def stock_item(item_id):
+    return stock_reply(item_id)
+
+
+@bp.patch("/inventory/<int:item_id>")
+@m.api_auth
+def stock_update(item_id):
+    me, b = m.current_member(), body()
+    if not inventory.can_edit(me):
+        return m.api_error(403, inventory.ONLY_EDITORS)
+    if "quantity" in b:
+        return m.api_error(400, "Change the quantity with /stock, so it's in the history.")
+    item = inventory.get_item(item_id)
+    error, _ = inventory.save_item(me, {**{k: item[k] for k in inventory.ITEM_FIELDS}, **b}, item)
+    return m.api_error(400, error) if error else stock_reply(item_id)
+
+
+@bp.delete("/inventory/<int:item_id>")
+@m.api_auth
+def stock_delete(item_id):
+    me = m.current_member()
+    if not logic.can_delete(me):
+        return m.api_error(403, "Only captains can delete an item.")
+    inventory.delete_item(me, inventory.get_item(item_id))
+    return jsonify({"deleted": item_id})
+
+
+@bp.post("/inventory/<int:item_id>/stock")
+@m.api_auth
+def stock_change(item_id):
+    b = body()
+    error = inventory.adjust(m.current_member(), inventory.get_item(item_id), b.get("how"), b.get("amount"), b.get("note"))
+    return m.api_error(400, error) if error else stock_reply(item_id)
+
+
+@bp.post("/inventory/import")
+@m.api_auth
+def stock_import():
+    me, b = m.current_member(), body()
+    if not inventory.can_edit(me):
+        return m.api_error(403, inventory.ONLY_EDITORS)
+    if b.get("save") is True:
+        error, n = inventory.import_csv(me, b.get("csv"))
+        return m.api_error(400, error) if error else jsonify({"added": n})
+    error, p = inventory.read_csv(b.get("csv"))
+    return m.api_error(400, error) if error else jsonify({**{k: p[k] for k in ("new", "skip", "problem", "ignored")}, "rows": [
+        {k: r[k] for k in ("line", "name", "state", "note")} for r in p["rows"]]})
+
+
+@bp.post("/orders")
+@m.api_auth
+def order_create():
+    error, order_id = inventory.ask(m.current_member(), body())
+    return m.api_error(400, error) if error else order_reply(order_id)
+
+
+@bp.patch("/orders/<int:order_id>")
+@m.api_auth
+def order_update(order_id):
+    me = m.current_member()
+    if not inventory.can_edit(me):
+        return m.api_error(403, inventory.ONLY_EDITORS)
+    order = inventory.get_order(me, order_id)
+    error = inventory.update_order(me, order, {**{k: order[k] for k in ("quantity", "link", "notes", "expected_on")}, **body()})
+    return m.api_error(400, error) if error else order_reply(order_id)
+
+
+@bp.delete("/orders/<int:order_id>")
+@m.api_auth
+def order_delete(order_id):
+    me = m.current_member()
+    order = inventory.get_order(me, order_id)
+    error = inventory.delete_order(me, order)
+    return m.api_error(400 if order["status"] == "arrived" else 403, error) if error else jsonify({"deleted": order_id})
+
+
+@bp.post("/orders/<int:order_id>/arrived")
+@m.api_auth
+def order_arrived(order_id):
+    me = m.current_member()
+    if not inventory.can_edit(me):
+        return m.api_error(403, inventory.ONLY_EDITORS)
+    order = inventory.get_order(me, order_id)
+    error, _, _ = inventory.receive(me, order, body().get("quantity", order["quantity"]))
+    return m.api_error(400, error) if error else order_reply(order_id)
 
 
 # ---------------------------------------------------------------- description
@@ -469,6 +597,26 @@ def _things_schema(owner):
     return {"type": "array", "maxItems": packing.MAX_LINES, "items": _thing(owner, ["name"])}
 
 
+def _stock(required=(), count=False):
+    fields = {"name": {"type": "string"}, "category": {"type": "string"}, "unit": {"type": "string"}, "location": {"type": "string"},
+              "subteam": {"type": "string", "enum": ["", *m.SUBTEAMS], "description": "Blank: whole team"},
+              "low_at": {"type": ["integer", "null"], "minimum": 0, "description": "Running low at or below this. null: never"},
+              "link": {"type": "string", "description": "Supplier web address"}, "notes": {"type": "string"}}
+    if count:
+        fields["quantity"] = {"type": "integer", "minimum": 0, "default": 0}
+    return {"type": "object", "required": list(required), "properties": fields}
+
+
+def _order(new):
+    fields = {"quantity": {"type": "integer", "minimum": 1, "default": 1}, "link": {"type": "string"}, "notes": {"type": "string"}}
+    if new:
+        fields |= {"item_id": {"type": "integer", "description": "More of this item. Or send a name for something new"},
+                   "name": {"type": "string"}, "subteam": {"type": "string", "enum": ["", *m.SUBTEAMS]}}
+    else:
+        fields |= {"status": {"type": "string", "enum": ["needed", "ordered"]}, "expected_on": {"type": "string", "description": "YYYY-MM-DD, or blank"}}
+    return {"type": "object", "properties": fields}
+
+
 def _room(required=()):
     return {"type": "object", "required": list(required), "properties": {
         "name": {"type": "string"}, "capacity": {"type": "integer", "minimum": 1, "maximum": rooms.MAX_PEOPLE}, "notes": {"type": "string"}}}
@@ -488,7 +636,7 @@ def openapi():
     return jsonify({
         "openapi": "3.1.0",
         "info": {"title": "Antares 6962 Comp API", "version": "1.0",
-                 "description": "Competitions, pit shifts, carpool, rooms and packing. Same bearer tokens as /api/openapi.json."},
+                 "description": "Competitions, pit shifts, carpool, rooms, packing and inventory. Same bearer tokens as /api/openapi.json."},
         "servers": [{"url": request.host_url.rstrip("/")}],
         "paths": {
             "/api/comp/current": {"get": op(
@@ -549,7 +697,30 @@ def openapi():
             "/api/comp/packing/{item_id}/check": {"put": op(
                 "Check something off (anyone): packed true or false, or home once the competition starts. used and lost are for leadership",
                 "checkPackingItem", [_id("item_id")], body={"type": "object", "properties": {
-                    "packed": {"type": "boolean"}, "home": {"type": ["string", "null"], "enum": [*packing.HOME, None]}}})},
+                    "packed": {"type": "boolean"}, "home": {"type": ["string", "null"], "enum": [*packing.HOME, None]},
+                    "stock_item_id": {"type": "integer", "description": "With used or lost: the inventory item it comes off. Left out: inventory stays the same"},
+                    "stock_taken": {"type": "integer", "minimum": 1, "description": "How many come off it"}}})},
+            "/api/comp/inventory": {
+                "get": op("Everything in the inventory, with what's running low, and orders (the last 30 arrived)", "listInventory"),
+                "post": op("Add an item (leadership)", "createInventoryItem", body=_stock(["name"], True))},
+            "/api/comp/inventory/{item_id}": {
+                "get": op("One item with its history", "getInventoryItem", [_id("item_id")]),
+                "patch": op("Change an item's details, not its quantity (leadership)", "updateInventoryItem", [_id("item_id")], body=_stock()),
+                "delete": op("Delete an item and its history (captains)", "deleteInventoryItem", [_id("item_id")])},
+            "/api/comp/inventory/{item_id}/stock": {"post": op(
+                "Use or add some (anyone), or say some were lost or what the real count is (leadership)", "changeStock", [_id("item_id")],
+                body={"type": "object", "required": ["how", "amount"], "properties": {
+                    "how": {"type": "string", "enum": list(inventory.HOW)}, "amount": {"type": "integer", "minimum": 0}, "note": {"type": "string"}}})},
+            "/api/comp/inventory/import": {"post": op(
+                "Import CSV text with a heading row (leadership). Only shows what would happen unless save is true", "importInventory",
+                body={"type": "object", "required": ["csv"], "properties": {"csv": {"type": "string"}, "save": {"type": "boolean", "default": False}}})},
+            "/api/comp/orders": {"post": op("Ask for more of an item or something new (anyone)", "createOrder", body=_order(True))},
+            "/api/comp/orders/{order_id}": {
+                "patch": op("Change an order, or mark it ordered or needed (leadership)", "updateOrder", [_id("order_id")], body=_order(False)),
+                "delete": op("Take an order off the list (leadership, or whoever asked while it's still needed)", "deleteOrder", [_id("order_id")])},
+            "/api/comp/orders/{order_id}/arrived": {"post": op(
+                "It came: add what arrived to the stock, once (leadership)", "receiveOrder", [_id("order_id")],
+                body={"type": "object", "properties": {"quantity": {"type": "integer", "minimum": 1, "description": "Left out: what was ordered"}}})},
             "/api/comp/packing-list": {
                 "get": op("The standard packing list that competitions start from (leadership)", "getStandardPackingList"),
                 "post": op("Add to the standard list (leadership)", "addToStandardPackingList",

@@ -1,0 +1,91 @@
+{% extends "comp/_page.html" %}
+{% import "comp/_stock.html" as s with context %}
+{% macro tap(i, how, sign, label) %}<form method="post" action="{{ url_for('comp.stock_change', item_id=i.id) }}" data-check><input type="hidden" name="from" value="list"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="how" value="{{ how }}"><input type="hidden" name="amount" value="1"><button type="submit" class="comp-tick comp-step" aria-label="{{ label }}: {{ i.name }}"{% if how == 'use' and not i.quantity %} disabled{% endif %}>{{ sign }}</button></form>{% endmacro %}
+{% macro find(x) %}data-find="{{ [x.name, x.category, x.location, x.notes]|select|join(' ')|lower }}" data-team="{{ x.subteam or '-' }}"{% endmacro %}
+{% macro item(i) %}
+<div class="comp-item" id="item-{{ i.id }}" {{ find(i) }}>
+  <div class="comp-what"><a class="comp-name" href="{{ url_for('comp.stock_item', item_id=i.id) }}">{{ i.name }}</a>
+    <div class="muted">{{ [i.location, i.subteam]|select|join(' · ') or 'No place set' }}</div>
+    {% if i.low or i.order %}<div>{% if i.low %}<span class="badge late">⚠ {{ 'Running low' if i.quantity else 'None left' }}</span>{% endif %}{% if i.order %} <span class="badge">{{ 'On order' if i.order == 'ordered' else 'On the list to order' }}</span>{% endif %}</div>{% endif %}</div>
+  <div class="comp-buttons">
+    {% if i.low and not i.order %}{{ s.ask_button(i) }}{% endif %}
+    <div class="comp-stepper">{{ tap(i, 'use', '−', 'Use one') }}<span class="comp-count"><strong>{{ i.quantity }}</strong>{% if i.unit %} <span class="muted">{{ i.unit }}</span>{% endif %}</span>{{ tap(i, 'add', '+', 'Add one') }}</div>
+  </div>
+</div>
+{% endmacro %}
+{% macro order(o) %}
+<div class="comp-item" id="order-{{ o.id }}" {{ find(o) }}>
+  <div class="comp-what"><strong>{% if o.item_id %}<a class="comp-name" href="{{ url_for('comp.stock_item', item_id=o.item_id) }}">{{ o.name }}</a>{% else %}{{ o.name }}{% endif %}</strong> × {{ o.quantity }}{% if o.item_unit %} {{ o.item_unit }}{% endif %}
+    <div class="muted">{{ o.subteam or 'Whole team' }}{% if o.requested_name %} · asked by {{ o.requested_name }}{% endif %}{% if o.item_id %} · {{ o.have }} now{% else %} · new item{% endif %}{% if o.notes %} · {{ o.notes }}{% endif %}</div>
+    {% if o.status == 'ordered' %}<div class="muted">Ordered {{ o.ordered_at[:10]|day }}{% if o.expected_on %} · expected {{ o.expected_on|day }}{% if o.late %} <span class="badge late">⚠ Late</span>{% endif %}{% endif %}</div>{% endif %}</div>
+  <div class="comp-buttons">
+    {% if o.link %}<a class="comp-link" href="{{ o.link }}" target="_blank" rel="noopener noreferrer" aria-label="Supplier page for {{ o.name }}">Supplier</a>{% endif %}
+    {% if comp_edit %}
+    {% if o.status == 'ordered' %}<button type="button" data-dialog="order-arrived" data-action="{{ url_for('comp.order_arrived', order_id=o.id) }}" data-text="{{ o.name }}: {{ o.quantity }} ordered." data-values='{{ {"quantity": o.quantity}|tojson }}' aria-label="Arrived: {{ o.name }}">Arrived</button>{% endif %}
+    <button type="button" class="{{ 'comp-text' if o.status == 'ordered' }}" data-dialog="order-{{ o.status }}" data-action="{{ url_for('comp.order_edit', order_id=o.id) }}" data-text="{{ o.name }}" data-values='{{ {"quantity": o.quantity, "expected_on": o.expected_on, "link": o.link, "notes": o.notes}|tojson }}' aria-label="{{ 'Edit' if o.status == 'ordered' else 'Mark ordered' }}: {{ o.name }}">{{ 'Edit' if o.status == 'ordered' else 'Mark ordered' }}</button>
+    {% endif %}
+    {% if o.can_delete %}<form method="post" action="{{ url_for('comp.order_delete', order_id=o.id) }}" data-confirm="Take {{ o.name }} off the list?"><button type="submit" class="comp-remove" aria-label="Remove {{ o.name }}">Remove</button></form>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+{% macro order_dialog(status, title, main, main_value, other, other_value) %}
+<dialog id="order-{{ status }}" class="compose comp-dialog">
+  <form method="post"><h2>{{ title }}</h2><p data-text></p>
+    <div class="comp-two">
+      <label class="send-to">How many <input type="number" name="quantity" min="1" max="99999" inputmode="numeric" required></label>
+      <label class="send-to">Expected <input type="date" name="expected_on"></label></div>
+    <label class="send-to">Supplier link <input type="text" name="link" maxlength="500" inputmode="url" autocapitalize="none"></label>
+    <label class="send-to">Notes <input type="text" name="notes" maxlength="300"></label>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="ghost" name="status" value="{{ other_value }}">{{ other }}</button><button type="submit" name="status" value="{{ main_value }}">{{ main }}</button></div></form>
+</dialog>
+{% endmacro %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.home') }}">&larr; Back to Comp</a>
+<div class="dash-top"><h1 class="hello">Inventory</h1>
+  <div class="comp-buttons"><button type="button" class="{{ 'ghost' if comp_edit else 'tile primary' }}" data-open="order-new">Ask for something</button>
+  {% if comp_edit %}<button type="button" class="tile primary" data-open="item-form">+ Add item</button>{% endif %}</div></div>
+<div class="card comp-packtop">
+  <label class="comp-search"><span class="muted">Search</span> <input type="search" id="stock-find" placeholder="Name, category or place"></label>
+  <label><span class="muted">Subteam</span> <select id="stock-team"><option value="">All</option>{% for t in all_subteams %}<option value="{{ t }}">{{ t }}</option>{% endfor %}<option value="-">Whole team</option></select></label>
+</div>
+<div id="stock">
+<nav class="comp-views" aria-label="Inventory views">
+  {% for key, label in views.items() %}<a class="comp-seg{{ ' on' if view == key }}" href="{{ url_for('comp.stock', view=key if key != 'have' else none) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}{% if counts[key] %} <span class="comp-n">{{ counts[key] }}</span>{% endif %}</a>{% endfor %}
+</nav>
+{% if view in ('have', 'low') %}
+  {% set groups = (inv['items'] if view == 'have' else inv.low)|groupby('category') %}
+  {% for category, things in (groups[1:] + groups[:1] if groups and not groups[0][0] else groups) %}
+  <section class="card comp-bin"><h2>{{ category or 'Other' }}</h2><div class="comp-stock">{% for i in things %}{{ item(i) }}{% endfor %}</div></section>
+  {% else %}<div class="card"><p class="muted">{% if view == 'low' %}Nothing is running low.{% else %}Nothing in the inventory yet.{% if comp_edit %} Use <strong>+ Add item</strong>, or import a spreadsheet below.{% endif %}{% endif %}</p></div>{% endfor %}
+{% else %}
+  {% set list = inv.needed if view == 'order' else inv.ordered %}
+  {% if list %}<section class="card comp-bin">{% for o in list %}{{ order(o) }}{% endfor %}</section>
+  {% else %}<div class="card"><p class="muted">{{ 'Nothing to order right now.' if view == 'order' else 'Nothing on the way.' }}</p></div>{% endif %}
+  {% if view == 'coming' and inv.arrived %}
+  <details class="comp-more"><summary>Show what arrived</summary><div class="card">{% for o in inv.arrived %}<div class="comp-item"><div class="comp-what"><strong>{{ o.name }}</strong> × {{ o.arrived_quantity }}{% if o.arrived_quantity != o.quantity %} <span class="muted">of {{ o.quantity }} ordered</span>{% endif %}<div class="muted">{{ o.arrived_at[:10]|day }}{% if o.arrived_name %} · {{ o.arrived_name }}{% endif %}</div></div></div>{% endfor %}</div></details>{% endif %}
+{% endif %}
+<div class="card" id="stock-none" hidden><p class="muted">Nothing matches.</p></div>
+</div>
+{% if comp_edit %}<p><a class="comp-link" href="{{ url_for('comp.stock_import') }}">Import from a spreadsheet</a></p>
+{{ s.item_dialog(lists) }}
+{{ order_dialog('needed', 'Mark ordered', 'Mark ordered', 'ordered', 'Only save', 'needed') }}
+{{ order_dialog('ordered', 'Edit the order', 'Save', 'ordered', 'Not ordered yet', 'needed') }}
+<dialog id="order-arrived" class="compose comp-dialog">
+  <form method="post"><h2>It arrived</h2><p data-text></p>
+    <label class="send-to">How many came <input type="number" name="quantity" min="1" max="99999" inputmode="numeric" required></label>
+    <p class="muted">They're added to the inventory. If some are still missing, ask for those again.</p>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add to inventory</button></div></form>
+</dialog>
+{% endif %}
+{{ s.ask_dialog(view) }}
+<datalist id="stock-names">{% for i in inv['items'] %}<option value="{{ i.name }}">{% endfor %}</datalist>
+<dialog id="order-new" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.order_add') }}"><h2>Ask for something</h2><p class="muted">It goes on the list to order. Leadership decides what gets bought.</p><input type="hidden" name="view" value="{{ view }}">
+    <label class="send-to">What <input type="text" name="name" maxlength="120" list="stock-names" required></label>
+    <div class="comp-two"><label class="send-to">How many <input type="number" name="quantity" min="1" max="99999" inputmode="numeric" value="1" required></label>
+      <label class="send-to">For {{ s.team_pick() }}</label></div>
+    <label class="send-to">Link <input type="text" name="link" maxlength="500" inputmode="url" autocapitalize="none" placeholder="Optional"></label>
+    <label class="send-to">Why <input type="text" name="notes" maxlength="300" placeholder="Optional"></label>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Put it on the list</button></div></form>
+</dialog>
+{% endblock %}

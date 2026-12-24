@@ -24,6 +24,8 @@
 {% if not comp %}
 <div class="card"><p class="muted">No competitions yet.
   {%- if comp_edit %} Use <strong>+ New competition</strong> to add one.{% else %} Leadership will add them here.{% endif %}</p></div>
+{% include "comp/_attention.html" %}
+{% include "comp/_stock_panel.html" %}
 {% else %}
 <div class="comp-grid">
 <aside>
@@ -166,6 +168,8 @@
       {% else %}<p class="muted">Nothing on the packing list yet.</p>{% endif %}</div>
   </section>
   {% endif %}
+
+  {% include "comp/_stock_panel.html" %}
 
   {% if rooms %}
   <section class="comp-ride" aria-label="Rooms">

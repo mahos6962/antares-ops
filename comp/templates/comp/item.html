@@ -1,0 +1,38 @@
+{% extends "comp/_page.html" %}
+{% import "comp/_stock.html" as s with context %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.stock') }}">&larr; Back to Inventory</a>
+<div class="dash-top"><h1 class="hello">{{ item.name }}</h1>
+  {% if comp_edit %}<button type="button" class="tile primary" data-open="item-form">Edit</button>{% endif %}</div>
+<div class="comp-pair">
+<section class="card">
+  <div class="comp-row"><div class="comp-big">{{ s.unit(item, item.quantity) }}</div>{% if not item.order %}{{ s.ask_button(item) }}{% endif %}</div>
+  {% if item.low %}<span class="badge late">⚠ {{ 'Running low' if item.quantity else 'None left' }}</span>{% endif %}
+  <dl class="comp-facts">
+    <dt>Kept in</dt><dd>{{ item.location or 'Not set yet' }}</dd>
+    <dt>Subteam</dt><dd>{{ item.subteam or 'Whole team' }}</dd>
+    {% if item.category %}<dt>Category</dt><dd>{{ item.category }}</dd>{% endif %}
+    {% if item.low_at is not none %}<dt>Running low at</dt><dd>{{ s.unit(item, item.low_at) }}</dd>{% endif %}
+    {% if item.link %}<dt>Supplier</dt><dd><a href="{{ item.link }}" target="_blank" rel="noopener noreferrer">{{ item.link }}</a></dd>{% endif %}
+    {% for o in orders %}<dt>{{ status[o.status] }}</dt><dd>{{ o.quantity }}{% if o.expected_on %} · expected {{ o.expected_on|day }}{% endif %}</dd>{% endfor %}
+  </dl>
+  {% if item.notes %}<div class="description">{{ item.notes }}</div>{% endif %}
+</section>
+<section class="card"><h2>Change how many</h2>
+  <form method="post" action="{{ url_for('comp.stock_change', item_id=item.id) }}" class="comp-dialog">
+    <div class="comp-two">
+      <label class="comp-label">What happened <select name="how"><option value="use">Used some</option><option value="add">Added some</option>{% if comp_edit %}<option value="lost">Lost some</option><option value="count">Counted them all</option>{% endif %}</select></label>
+      <label class="comp-label">How many <input type="number" name="amount" min="0" max="99999" inputmode="numeric" required></label></div>
+    <label class="comp-label">Note <input type="text" name="note" maxlength="200" placeholder="Optional"></label>
+    <button type="submit">Save</button></form>
+</section>
+</div>
+<section class="card"><h2>History</h2>
+  {% for h in history %}<div class="comp-item"><div class="comp-what"><strong>{{ h.what }}</strong>{% if h.note %} · {{ h.note }}{% endif %}<div class="muted">{{ h.who or 'Someone' }} · {{ h.at[:10]|day }}, {{ h.at[11:16]|clock }}</div></div>
+    <div><strong>{{ '+' if h.change > 0 }}{{ h.change if h.change >= 0 else '−' ~ -h.change }}</strong> <span class="muted">→ {{ h.quantity }}</span></div></div>
+  {% else %}<p class="muted">No changes yet.</p>{% endfor %}
+</section>
+{% if comp_delete %}<form method="post" action="{{ url_for('comp.stock_delete', item_id=item.id) }}" data-confirm="Delete {{ item.name }} and its history? This can't be undone."><button type="submit" class="comp-remove">Delete this item</button></form>{% endif %}
+{% if comp_edit %}{{ s.item_dialog(lists, item) }}{% endif %}
+{{ s.ask_dialog(back=item.id) }}
+{% endblock %}
