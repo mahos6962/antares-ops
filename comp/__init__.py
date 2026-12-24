@@ -3,12 +3,9 @@
 It lives beside the rest of the app and never changes it. app.py turns it on with
 comp.register(app); see comp/README.md.
 """
-import sys
-
 from flask import url_for
 
 from . import host
-
 
 
 def edit_url(event_id):
@@ -19,7 +16,8 @@ def edit_url(event_id):
 
 
 def register(app):
-    host.main = sys.modules[app.import_name]  # app.py, fully loaded by the time it calls this
+    import dashboard  # here, because the dashboard imports comp
+    host.main = dashboard
     from . import api, pages, schema
     schema.create(host.main)
     app.register_blueprint(pages.bp)

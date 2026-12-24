@@ -16,6 +16,7 @@
 !/static/
 !/templates/
 !/comp/
+!/dashboard/
 !/tests/
 
 # Never, even inside the folders above.

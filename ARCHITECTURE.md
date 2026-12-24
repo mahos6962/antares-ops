@@ -4,7 +4,7 @@ The dashboard is one Flask app that renders HTML on the server, stores data in S
 
 ```
 Browser ------- HTML pages, session cookie --+
-                                             +--> gunicorn (2 workers) --> app.py --> SQLite (/data/attendance.db)
+                                             +--> gunicorn (2 workers) --> Flask app --> SQLite (/data/attendance.db)
 Script / MCP -- /api/*, bearer token --------+                               |
                                                                              +--> Google sign-in, SMTP (optional)
 ```
@@ -13,7 +13,10 @@ Script / MCP -- /api/*, bearer token --------+                               |
 
 | Path | Contents |
 | --- | --- |
-| `app.py` | The whole backend: schema, migrations, sign-in, business logic, page routes, API |
+| `app.py` | Starts everything: loads `dashboard/` and `comp/` and sets up the database |
+| `dashboard/` | The backend, one file per feature (see [Backend](#backend)) |
+| `comp/` | The Comp section, with its own pages, API and tables. See `comp/README.md`. |
+| `tests/` | Run with `docker run --rm --entrypoint python memberdashboard -m unittest discover -s tests -t .` |
 | `env.py` | Every environment variable the app reads, with defaults. Add new settings here and in `docker-compose.yml`. |
 | `docker-compose.yml`, `.env.example` | Compose setup and a settings template |
 | `templates/` | Jinja pages. Names starting with `_` are shared pieces. |
@@ -25,7 +28,7 @@ Script / MCP -- /api/*, bearer token --------+                               |
 
 ## Database
 
-The schema is the `SCHEMA` string in `app.py`.
+The schema is the `SCHEMA` string in `dashboard/database.py`. Comp's tables are in `comp/schema.py`.
 
 | Table | One row per | Main columns |
 | --- | --- | --- |
@@ -59,7 +62,20 @@ To add a column, update both `SCHEMA` and `migrate()`.
 
 ## Backend
 
-`app.py` is divided by comment banners, in roughly this order: constants and schema, database, email, auth, sign-in, shared logic, pages, captain tools, JSON API.
+Each feature is one file in `dashboard/`, in the same order inside: its rules, its pages, its API endpoints, and how those are described in `/api/openapi.json`.
+
+| File | Contents |
+| --- | --- |
+| `auth.py` | Sign-in (Google or email), sessions, "view as", API tokens, `@require_role` and `@api_auth` |
+| `events.py`, `event_admin.py` | Who can see events and reading them; captains creating, editing and deleting them |
+| `plans.py`, `excuses.py` | Coming, late or not coming; recurring excuses |
+| `attendance.py`, `history.py` | Taking attendance, check-in and export; the history grid |
+| `announcements.py`, `tasks.py` | Announcements; important tasks |
+| `roster.py` | The Roster and People pages |
+| `pages.py` | Pages that combine features (dashboard, attendance, one event), and what every template can use |
+| `core.py`, `roles.py`, `database.py`, `mail.py`, `api.py` | Shared by all of them |
+
+Files only import from files listed above them in `dashboard/__init__.py`, and a test checks there are no loops. To add a feature, make a new file and add it to that import. To add a way to sign in, change only `auth.py`.
 
 Pages and API endpoints call the same shared functions, such as `set_rsvp()`, `mark_attendance()` and `create_announcement()`. Put new rules there so both stay consistent.
 
