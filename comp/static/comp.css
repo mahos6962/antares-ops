@@ -161,3 +161,32 @@
   .comp-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.5rem; align-items: start; }
   .comp-stock { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 0 2.5rem; }
 }
+
+/* Matches */
+.comp-two-tabs.comp-views { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; }
+.comp-live { margin: 0 0 .8rem; }
+.comp-gap { margin-top: 1.4rem; }
+.comp a.comp-match, .comp a.comp-team { color: inherit; text-decoration: none; font-weight: inherit; }
+.comp-match { display: block; padding: .7rem 0; scroll-margin-top: calc(var(--topbar-h) + 1rem); }
+.comp-match .comp-row { margin-bottom: .4rem; }
+.comp-match + .comp-match, .comp-team + .comp-team { border-top: 1px solid var(--line); }
+.comp-match:hover strong, .comp-team:hover strong { text-decoration: underline; }
+.comp-side { display: flex; align-items: center; gap: .3rem .5rem; padding: .3rem .7rem; border-left: 5px solid; border-radius: var(--radius-sm); }
+.comp-side + .comp-side { margin-top: .3rem; }
+.comp-side b { flex: none; width: 2.6rem; }
+.comp-nums { display: flex; flex-wrap: wrap; gap: .1rem .55rem; flex: 1; min-width: 0; }
+.comp-us { font-weight: 700; color: var(--yellow); }
+.comp-score { flex: none; font-size: 1.1rem; }
+.comp-win { font-size: .8rem; padding: .05rem .45rem; border: 1px solid currentColor; border-radius: 999px; vertical-align: middle; }
+.comp-red.comp-side { background: rgba(224, 82, 82, .16); border-color: #e05252; }
+.comp-blue.comp-side { background: rgba(77, 141, 255, .16); border-color: #4d8dff; }
+.comp-alliance { border-top-width: 5px; }
+.comp-alliance.comp-red { border-top-color: #e05252; }
+.comp-alliance.comp-blue { border-top-color: #4d8dff; }
+.comp-team { display: flex; align-items: center; gap: .1rem .8rem; min-height: 48px; padding: .3rem 0; overflow-wrap: anywhere; }
+.comp-team > * { flex: none; }
+.comp-team > span:not(.muted, .comp-rank) { flex: 1; min-width: 0; }
+.comp-team > .muted:last-child { max-width: 45%; text-align: right; }
+.comp-rank { flex: none; width: 4.6rem; }
+.comp-next { border: 2px solid var(--yellow); }
+@media (min-width: 1000px) { .comp-games:has(.comp-match + .comp-match) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 0 2.5rem; } .comp-games .comp-match, .comp-games .comp-match + .comp-match { border-top: 0; border-bottom: 1px solid var(--line); } }

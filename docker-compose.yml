@@ -27,6 +27,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      # Match schedules and results
+      TBA_API_KEY: ${TBA_API_KEY:-}
 
 volumes:
   data:

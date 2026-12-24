@@ -1,0 +1,29 @@
+{# Pieces shared by everything that shows matches. Alliances always say Red or Blue; color is never the only sign. #}
+{% macro when(x) %}{% if x.time %}{{ x.time[:10]|day }} · {{ x.time[11:16]|clock }}{% if x.time_kind %} ({{ x.time_kind }}){% endif %}{% else %}Time not set{% endif %}{% endmacro %}
+{% macro result(r) %}{% if r %}<span class="badge{{ {'won': ' present', 'lost': ' not_coming', 'tied': ''}[r] }}">{{ {'won': '✓ Won', 'lost': '✕ Lost', 'tied': '= Tied'}[r] }}</span>{% endif %}{% endmacro %}
+{% macro side(x, color, us, team='') %}<div class="comp-side comp-{{ color }}"><b>{{ color|title }}</b> <span class="comp-nums">{% for t in x[color] %}<span{% if t in (us, team) %} class="comp-us"{% endif %}>{{ '★ ' if t == us }}{{ t }}</span>{% else %}<span class="muted">Not set</span>{% endfor %}</span>
+  {%- if x.played %} <strong class="comp-score">{{ x[color ~ '_score'] }}{% if x.winner == color %} <span class="comp-win">Win</span>{% endif %}</strong>{% endif %}</div>{% endmacro %}
+{% macro row(x, us, team='', outcome=none) %}
+<a class="comp-match" id="match-{{ x.id }}" href="{{ url_for('comp.match', match_id=x.id) }}">
+  <span class="comp-row"><span><strong>{{ x.name }}</strong> <span class="muted">{{ when(x) }}</span></span>{{ result(outcome or x.result) }}</span>
+  {{ side(x, 'red', us, team) }}{{ side(x, 'blue', us, team) }}
+</a>
+{% endmacro %}
+{# Pages with this keep themselves up to date while they're open: see comp.js #}
+{% macro live(comp, tba) %}{% if comp.tba_event_key %}<p class="muted comp-live" role="status" data-live="{{ url_for('comp.match_live', comp_id=comp.id) }}" data-stamp="{{ tba.stamp }}">{{ tba.text }}</p>{% endif %}{% endmacro %}
+{% macro tabs(comp, on) %}<nav class="comp-views comp-two-tabs" aria-label="Matches and teams"><a class="comp-seg{{ ' on' if on == 'matches' }}" href="{{ url_for('comp.match_list', comp_id=comp.id) }}"{% if on == 'matches' %} aria-current="page"{% endif %}>Matches</a><a class="comp-seg{{ ' on' if on == 'teams' }}" href="{{ url_for('comp.team_list', comp_id=comp.id) }}"{% if on == 'teams' %} aria-current="page"{% endif %}>Teams</a></nav>{% endmacro %}
+{% macro dialog(action, levels, x=none) %}
+<dialog id="match-form" class="compose comp-dialog">
+  <form method="post" action="{{ action }}"><h2>{{ 'Edit ' ~ x.name if x else 'Add a match' }}</h2>
+    {% if not x %}<div class="comp-two">
+      <label class="send-to">Type <select name="level">{% for k, label in levels.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+      <label class="send-to">Number <input type="number" name="number" min="1" max="999" inputmode="numeric" required></label></div>
+    {% elif x.on_tba %}<p class="muted">What you change stays, even when The Blue Alliance updates. Clear a field to go back to theirs.</p>{% endif %}
+    <label class="send-to">Red teams <input type="text" name="red" maxlength="60" placeholder="6962, 254, 1678" value="{{ x.red|join(', ') if x }}"></label>
+    <label class="send-to">Blue teams <input type="text" name="blue" maxlength="60" value="{{ x.blue|join(', ') if x }}"></label>
+    <label class="send-to">Scheduled for <input type="datetime-local" name="scheduled_at" value="{{ x.scheduled_at or '' if x }}"></label>
+    <div class="comp-two">
+      {% for c in ('red', 'blue') %}<label class="send-to">{{ c|title }} score <input type="number" name="{{ c }}_score" min="0" max="9999" inputmode="numeric" placeholder="Not played" value="{{ x[c ~ '_score'] if x and x[c ~ '_score'] is not none }}"></label>{% endfor %}</div>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Save</button></div></form>
+</dialog>
+{% endmacro %}

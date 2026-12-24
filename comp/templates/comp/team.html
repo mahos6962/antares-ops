@@ -1,0 +1,24 @@
+{% extends "comp/_page.html" %}
+{% import "comp/_match.html" as g with context %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.team_list', comp_id=comp.id) }}">&larr; Back to Teams</a>
+<div class="dash-top"><h1 class="hello">{{ '★ ' if t.team == us }}{{ t.team }}{% if t.name %} {{ t.name }}{% endif %}</h1>
+  {% if comp_edit %}<button type="button" class="tile primary" data-open="team-form">Edit name</button>{% endif %}</div>
+<div id="matches">
+{{ g.live(comp, tba) }}
+<div class="card"><div class="comp-big">{% if t.rank %}Rank {{ t.rank }} · {% endif %}{{ t.record }}</div>
+  <div class="muted">Wins-losses-ties in qualification matches{% if t.city %} · {{ t.city }}{% endif %}</div>
+  <a class="comp-link" href="https://www.thebluealliance.com/team/{{ t.team }}" target="_blank" rel="noopener noreferrer">{{ t.team }} on The Blue Alliance</a></div>
+<h2 class="section-title comp-gap">Matches</h2>
+{% if matches %}<section class="card comp-games">{% for x in matches %}{{ g.row(x, us, t.team, side_result(x, 'red' if t.team in x.red else 'blue')) }}{% endfor %}</section>
+{% else %}<div class="card"><p class="muted">No matches for {{ t.team }} yet.</p></div>{% endif %}
+</div>
+{% if comp_delete and t.by_hand and not t.on_tba %}<form method="post" action="{{ url_for('comp.team_delete', comp_id=comp.id, team=t.team) }}" data-confirm="Take {{ t.team }} off the list?"><button type="submit" class="comp-remove">Delete this team</button></form>{% endif %}
+{% if comp_edit %}
+<dialog id="team-form" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.team_save', comp_id=comp.id) }}"><h2>Name for {{ t.team }}</h2><input type="hidden" name="team" value="{{ t.team }}">
+    <label class="send-to">Name <input type="text" name="name" maxlength="120" value="{{ t.name }}"></label>
+    {% if t.on_tba %}<p class="muted">Leave it blank to use The Blue Alliance's name.</p>{% endif %}
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Save</button></div></form>
+</dialog>{% endif %}
+{% endblock %}

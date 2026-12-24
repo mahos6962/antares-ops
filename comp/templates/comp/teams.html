@@ -1,0 +1,20 @@
+{% extends "comp/_page.html" %}
+{% import "comp/_match.html" as g with context %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.detail', comp_id=comp.id) }}">&larr; Back to {{ comp.name }}</a>
+<div class="dash-top"><h1 class="hello">Teams</h1>{% if comp_edit %}<button type="button" class="tile primary" data-open="team-form">+ Add team</button>{% endif %}</div>
+{{ g.tabs(comp, 'teams') }}
+<div id="matches">
+{{ g.live(comp, tba) }}
+{% if teams %}<section class="card comp-games">
+  {% for t in teams %}<a class="comp-team" href="{{ url_for('comp.team', comp_id=comp.id, team=t.team) }}"><span class="comp-rank">{% if t.rank %}<span class="muted">Rank</span> {{ t.rank }}{% else %}–{% endif %}</span><strong>{{ '★ ' if t.team == us }}{{ t.team }}</strong> <span>{{ t.name }}</span> <span class="muted">{{ t.record }}</span></a>{% endfor %}
+</section>{% else %}<div class="card"><p class="muted">No teams yet.</p></div>{% endif %}
+</div>
+{% if comp_edit %}
+<dialog id="team-form" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.team_save', comp_id=comp.id) }}"><h2>Add a team</h2>
+    <label class="send-to">Number <input type="text" name="team" maxlength="6" inputmode="numeric" required></label>
+    <label class="send-to">Name <input type="text" name="name" maxlength="120"></label>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add</button></div></form>
+</dialog>{% endif %}
+{% endblock %}

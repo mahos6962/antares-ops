@@ -45,6 +45,7 @@ Settings are environment variables, usually set in `.env`. `env.py` lists them a
 | `ALLOW_EMAIL_LOGIN` | `1` keeps email-only sign-in available alongside Google. For testing only. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Send email. Without `SMTP_HOST`, emails are only written to the log. |
 | `CAPTAIN_EMAILS` | Captains' emails, comma-separated. Set this so someone has captain access. |
+| `TBA_API_KEY` | Match schedules and results from The Blue Alliance. A free Read API key from your account page there. |
 | `SUBTEAMS`, `TEAM_TZ` | Optional. Override the team defaults in `env.py`. |
 
 > **Set up Google sign-in before other people can reach the app.** Without it, anyone can sign in as anyone on the roster, including captains, just by typing their email.

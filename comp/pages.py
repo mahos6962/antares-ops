@@ -1,9 +1,9 @@
 """The /comp pages. Changes are always form POSTs, so app.py's read-only "view as a lead" covers them."""
 from itertools import zip_longest
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
-from . import carpool, inventory, logic, packing, rooms
+from . import carpool, inventory, logic, matches, packing, rooms, tba
 from .host import main as m
 
 bp = Blueprint("comp", __name__, url_prefix="/comp", template_folder="templates", static_folder="static",
@@ -40,7 +40,7 @@ def show(comp, comps):
     return render_template(
         "comp/home.html", active="comp", comp=comp, comps=comps, plans=plans, today=m.today().isoformat(), shifts=shifts,
         rooms=rooms.overview(comp) if comp and comp["travel"] == "overnight" and rooms.can_manage(me) else None,
-        trips=trips, pack=pack, inv=inv, attention=(needs_attention(me, comp, trips, pack) if comp else []) + [
+        trips=trips, pack=pack, inv=inv, games=matches.overview(comp) if comp else None, tba=tba.status(comp) if comp else None, attention=(needs_attention(me, comp, trips, pack) if comp else []) + [
             (url_for("comp.stock", view=view), text) for view, text in inventory.attention(me, inv)],
         on_now=[s for s in shifts if s["status"] == "now"],
         up_next=[s for s in upcoming if s["starts_at"] == upcoming[0]["starts_at"]],
@@ -534,3 +534,108 @@ def order_delete(order_id):
     me = m.current_member()
     order = inventory.get_order(me, order_id)
     return stock_page(inventory.delete_order(me, order) or f"{order['name']} is off the list.", "order" if order["status"] == "needed" else "coming")
+
+
+# ---------------------------------------------------------------- matches and teams
+def match_page(comp, name, **more):
+    return render_template(f"comp/{name}.html", active="comp", comp=comp, tba=tba.status(comp), tba_on=tba.configured(), us=matches.US,
+                           typed_levels=matches.TYPED_LEVELS, **more)
+
+
+@bp.get("/<int:comp_id>/matches")
+@m.require_role()
+def match_list(comp_id):
+    comp = logic.get_competition(m.current_member(), comp_id)
+    show_ = request.args.get("show")
+    show_ = show_ if show_ in matches.SHOW else "all"
+    found = matches.list_matches(comp)
+    return match_page(comp, "matches", matches=matches.list_matches(comp, show_), show=show_, shows=matches.SHOW, total=len(found), next=matches.next_match(found))
+
+
+@bp.get("/<int:comp_id>/matches/live")
+@m.require_role()
+def match_live(comp_id):
+    """Open pages ask this every so often. It answers right away and, if the saved data is getting old, starts an update."""
+    comp = logic.get_competition(m.current_member(), comp_id)
+    tba.start(comp)
+    return jsonify(tba.status(comp))
+
+
+@bp.post("/<int:comp_id>/matches/update")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def match_update(comp_id):
+    comp = logic.get_competition(m.current_member(), comp_id)
+    if not tba.start(comp, ask=True):
+        flash("It was just updated. Try again in a few seconds." if tba.configured() and comp["tba_event_key"] else "The Blue Alliance isn't set up for this competition yet.")
+    return redirect(url_for("comp.match_list", comp_id=comp_id))
+
+
+@bp.post("/<int:comp_id>/matches")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def match_add(comp_id):
+    me = m.current_member()
+    error, match_id = matches.add_match(me, logic.get_competition(me, comp_id), request.form)
+    flash(error or "Match added.")
+    return redirect(url_for("comp.match_list", comp_id=comp_id) + ("" if error else f"#match-{match_id}"))
+
+
+@bp.get("/matches/<int:match_id>")
+@m.require_role()
+def match(match_id):
+    x, comp = matches.get_match(m.current_member(), match_id)
+    return match_page(comp, "match", x=x, teams={t["team"]: t for t in matches.list_teams(comp)})
+
+
+@bp.post("/matches/<int:match_id>")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def match_edit(match_id):
+    me = m.current_member()
+    x, _ = matches.get_match(me, match_id)
+    flash(matches.update_match(me, x, {} if request.form.get("reset") else request.form) or "Saved.")
+    return redirect(url_for("comp.match", match_id=match_id))
+
+
+@bp.post("/matches/<int:match_id>/delete")
+@m.require_role("captain")
+def match_delete(match_id):
+    me = m.current_member()
+    x, comp = matches.get_match(me, match_id)
+    error = matches.delete_match(me, x)
+    flash(error or f"{x['name']} is off the list.")
+    return redirect(url_for("comp.match", match_id=match_id) if error else url_for("comp.match_list", comp_id=comp["id"]))
+
+
+@bp.get("/<int:comp_id>/teams")
+@m.require_role()
+def team_list(comp_id):
+    comp = logic.get_competition(m.current_member(), comp_id)
+    return match_page(comp, "teams", teams=matches.list_teams(comp))
+
+
+@bp.post("/<int:comp_id>/teams")
+@m.require_role(*m.LEADERSHIP_ROLES)
+def team_save(comp_id):
+    """Add a team, or change the name of one."""
+    me, f = m.current_member(), request.form
+    error, team_ = matches.save_team(me, logic.get_competition(me, comp_id), f.get("team"), f.get("name"))
+    flash(error or "Saved.")
+    return redirect(url_for("comp.team_list", comp_id=comp_id) if error else url_for("comp.team", comp_id=comp_id, team=team_))
+
+
+@bp.get("/<int:comp_id>/teams/<team>")
+@m.require_role()
+def team(comp_id, team):
+    comp = logic.get_competition(m.current_member(), comp_id)
+    t, found = matches.get_team(comp, team)
+    return match_page(comp, "team", t=t, matches=found, side_result=matches.side_result)
+
+
+@bp.post("/<int:comp_id>/teams/<team>/delete")
+@m.require_role("captain")
+def team_delete(comp_id, team):
+    me = m.current_member()
+    comp = logic.get_competition(me, comp_id)
+    t, _ = matches.get_team(comp, team)
+    error = matches.delete_team(me, comp, t)
+    flash(error or f"{t['team']} is off the list.")
+    return redirect(url_for("comp.team", comp_id=comp_id, team=t["team"]) if error else url_for("comp.team_list", comp_id=comp_id))

@@ -18,7 +18,7 @@ EDITORS = {"leadership", "lead", "captain"}
 class CompTest(unittest.TestCase):
     def setUp(self):
         self.c = A.connect()
-        for t in ("comp_stock_log", "comp_orders", "comp_items", "comp_pack_items", "comp_pack_template", "comp_room_people", "comp_rooms", "comp_riders", "comp_cars", "comp_trips", "comp_pit_shifts", "comp_days", "comp_competitions", "events", "members"):
+        for t in ("comp_tba", "comp_matches", "comp_teams", "comp_stock_log", "comp_orders", "comp_items", "comp_pack_items", "comp_pack_template", "comp_room_people", "comp_rooms", "comp_riders", "comp_cars", "comp_trips", "comp_pit_shifts", "comp_days", "comp_competitions", "events", "members"):
             self.c.execute(f"DELETE FROM {t}")
         self.ids = {}
         for name, roles in PEOPLE.items():
@@ -916,7 +916,7 @@ class CompTest(unittest.TestCase):
     def test_openapi_covers_every_route(self):
         spec = self.api("member", "GET", "/openapi.json").json["paths"]
         have = {(p, k.upper()) for p, ops in spec.items() for k in ops}
-        real = {(r.rule.replace("<int:", "{").replace(">", "}"), v) for r in A.app.url_map.iter_rules()
+        real = {(r.rule.replace("<int:", "{").replace("<", "{").replace(">", "}"), v) for r in A.app.url_map.iter_rules()
                 if r.rule.startswith("/api/comp/") and not r.rule.endswith("openapi.json") for v in r.methods - {"HEAD", "OPTIONS"}}
         self.assertEqual(have, real)
 

@@ -1,0 +1,24 @@
+{% extends "comp/_page.html" %}
+{% import "comp/_match.html" as g with context %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.detail', comp_id=comp.id) }}">&larr; Back to {{ comp.name }}</a>
+<div class="dash-top"><h1 class="hello">Matches</h1>
+  {% if comp_edit %}<div class="comp-buttons">{% if tba_on and comp.tba_event_key %}<form method="post" action="{{ url_for('comp.match_update', comp_id=comp.id) }}"><button type="submit" class="ghost">Update now</button></form>{% endif %}
+  <button type="button" class="tile primary" data-open="match-form">+ Add match</button></div>{% endif %}</div>
+{{ g.tabs(comp, 'matches') }}
+<div id="matches">
+{{ g.live(comp, tba) }}
+{% if comp_edit and not comp.tba_event_key %}<p class="muted">Matches fill in by themselves once this competition has its Blue Alliance event key. <a class="comp-link" href="{{ url_for('comp.edit', comp_id=comp.id) }}">Add it</a></p>
+{% elif comp_edit and not tba_on %}<p class="muted">To fill matches in automatically, the server needs a Blue Alliance key: add TBA_API_KEY to its .env file.</p>{% endif %}
+<nav class="comp-views" aria-label="Show">{% for key, label in shows.items() %}<a class="comp-seg{{ ' on' if show == key }}" href="{{ url_for('comp.match_list', comp_id=comp.id, show=key if key != 'all' else none) }}"{% if show == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if next and show != 'played' %}<h2 class="section-title">Our next match</h2><section class="card comp-next">{{ g.row(next, us) }}</section>{% endif %}
+{% set ns = namespace(level='') %}
+{% for x in matches %}
+{% set group = {'pm': 'Practice', 'qm': 'Qualification', 'f': 'Finals'}.get(x.level, 'Playoffs') %}
+{% if group != ns.level %}{% if ns.level %}</section>{% endif %}<h2 class="section-title comp-gap">{{ group }}</h2><section class="card comp-games">{% set ns.level = group %}{% endif %}
+{{ g.row(x, us) }}
+{% endfor %}{% if ns.level %}</section>{% endif %}
+{% if not matches %}<div class="card"><p class="muted">{% if total %}{{ {'ours': 'None of our matches are here yet.', 'upcoming': 'Every match has been played.', 'played': 'No matches played yet.'}[show] }}{% else %}No matches yet. The schedule usually comes out the evening before or the morning of the first match day.{% endif %}</p></div>{% endif %}
+</div>
+{% if comp_edit %}{{ g.dialog(url_for('comp.match_add', comp_id=comp.id), typed_levels) }}{% endif %}
+{% endblock %}

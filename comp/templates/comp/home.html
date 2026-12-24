@@ -1,4 +1,5 @@
 {% extends "comp/_page.html" %}
+{% import "comp/_match.html" as g with context %}
 {% macro times(s) %}{{ s.starts_at[11:16]|clock }} – {{ s.ends_at[11:16]|clock }}{% endmacro %}
 {% macro stamp(iso) %}{{ iso[:10]|day }} · {{ iso[11:16]|clock }}{% endmacro %}
 {% block comp %}
@@ -64,6 +65,20 @@
   </section>
 
   {% include "comp/_attention.html" %}
+
+  <section aria-label="Matches">
+    <div class="dash-top"><h2 class="section-title">{{ 'Our next match' if games.next else 'Matches' }}</h2>
+      <a class="tile primary" href="{{ url_for('comp.match_list', comp_id=comp.id) }}">Open matches</a></div>
+    <div id="matches">
+      {{ g.live(comp, tba) }}
+      <div class="card comp-games">
+      {% if games.next %}{{ g.row(games.next, '6962') }}{% endif %}
+      {% if games.last %}{% if games.next %}<div class="muted">Last one</div>{% endif %}{{ g.row(games.last, '6962') }}{% endif %}
+      {% if games.us and (games.us.rank or games.last) %}<p>{% if games.us.rank %}We're <strong>rank {{ games.us.rank }}</strong>, {% else %}We're {% endif %}<strong>{{ games.us.record }}</strong> <span class="muted">(wins-losses-ties)</span></p>{% endif %}
+      {% if not games.next and not games.last %}<p class="muted">{{ 'None of our matches are here yet.' if games.total else 'No matches yet.' }}</p>{% endif %}
+      </div>
+    </div>
+  </section>
 
   <section id="pit" aria-label="Pit contact">
     <div class="dash-top">

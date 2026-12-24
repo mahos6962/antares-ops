@@ -1,0 +1,26 @@
+{% extends "comp/_page.html" %}
+{% import "comp/_match.html" as g with context %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.match_list', comp_id=comp.id) }}">&larr; Back to Matches</a>
+<div class="dash-top"><h1 class="hello">{{ x.name }}</h1>
+  {% if comp_edit %}<button type="button" class="tile primary" data-open="match-form">Edit</button>{% endif %}</div>
+<div id="matches">
+{{ g.live(comp, tba) }}
+<p class="comp-find">{{ g.when(x) }} {{ g.result(x.result) }}{% if x.winner == 'tie' and not x.ours %} <span class="badge">= Tie</span>{% endif %}</p>
+<div class="comp-pair">
+{% for c in ('red', 'blue') %}
+<section class="card comp-alliance comp-{{ c }}">
+  <div class="comp-row"><h2>{{ c|title }}</h2>{% if x.played %}<div class="comp-big">{{ x[c ~ '_score'] }}{% if x.winner == c %} <span class="comp-win">Win</span>{% endif %}</div>{% endif %}</div>
+  {% for t in x[c] %}{% set team = teams[t] %}<a class="comp-team" href="{{ url_for('comp.team', comp_id=comp.id, team=t) }}"><strong>{{ '★ ' if t == us }}{{ t }}</strong> <span>{{ team.name }}</span> <span class="muted">{% if team.rank %}Rank {{ team.rank }} · {% endif %}{{ team.record }}</span></a>
+  {% else %}<p class="muted">Teams not set yet.</p>{% endfor %}
+</section>
+{% endfor %}
+</div>
+{% if x.typed and x.on_tba %}<div class="card"><p><strong>Changed by hand:</strong> {% for k in x.typed %}{{ {'red': 'red teams', 'blue': 'blue teams', 'scheduled_at': 'time', 'red_score': 'red score', 'blue_score': 'blue score'}[k] }}{{ ', ' if not loop.last }}{% endfor %}.</p>
+  <p class="muted">The Blue Alliance says: {% for k in x.typed %}{% set v = x.tba[k] %}{{ {'red': 'Red ', 'blue': 'Blue ', 'scheduled_at': '', 'red_score': 'Red score ', 'blue_score': 'Blue score '}[k] }}{% if v is none or v == [] %}nothing yet{% elif k in ('red', 'blue') %}{{ v|join(', ') }}{% elif k == 'scheduled_at' %}{{ v[:10]|day }} · {{ v[11:16]|clock }}{% else %}{{ v }}{% endif %}{{ '; ' if not loop.last }}{% endfor %}.</p>
+  {% if comp_edit %}<form method="post" action="{{ url_for('comp.match_edit', match_id=x.id) }}" data-confirm="Drop what was typed and use The Blue Alliance's?"><button type="submit" class="ghost">Use The Blue Alliance's</button><input type="hidden" name="reset" value="1"></form>{% endif %}</div>
+{% elif not x.on_tba %}<p class="muted">Added by hand.</p>{% endif %}
+</div>
+{% if comp_delete and not x.on_tba %}<form method="post" action="{{ url_for('comp.match_delete', match_id=x.id) }}" data-confirm="Delete {{ x.name }}?"><button type="submit" class="comp-remove">Delete this match</button></form>{% endif %}
+{% if comp_edit %}{{ g.dialog(url_for('comp.match_edit', match_id=x.id), typed_levels, x) }}{% endif %}
+{% endblock %}

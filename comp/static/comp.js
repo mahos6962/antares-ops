@@ -10,10 +10,10 @@
     b.addEventListener('click', function () { b.closest('dialog').close(); });
   });
   document.querySelectorAll('form[data-confirm]').forEach(function (f) {
-    if (!f.closest('#stock')) f.addEventListener('submit', function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+    if (!f.closest('#stock, #matches')) f.addEventListener('submit', function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
   });
-  document.addEventListener('submit', function (e) {  // the inventory list is replaced as you use it, so ask from out here
-    if (e.target.matches('#stock form[data-confirm]') && !confirm(e.target.dataset.confirm)) e.preventDefault();
+  document.addEventListener('submit', function (e) {  // these parts are replaced while you use the page, so ask from out here
+    if (e.target.matches('#stock form[data-confirm], #matches form[data-confirm]') && !confirm(e.target.dataset.confirm)) e.preventDefault();
   });
   // Carpool: picking a day fills in its date and leaving time.
   document.querySelectorAll('[data-trip-day]').forEach(function (s) {
@@ -155,6 +155,33 @@
     }
     box.showModal();
   });
+  // Matches: while the page is open, ask now and then whether there's something new, and swap it in.
+  (function () {
+    if (!document.querySelector('[data-live]')) return;
+    var timer;
+    function again(ms) { clearTimeout(timer); timer = setTimeout(ping, ms); }
+    function ping() {
+      var line = document.querySelector('[data-live]');
+      if (!line || document.hidden) return;
+      fetch(line.dataset.live).then(function (r) {
+        if (!r.ok || r.redirected) throw r;
+        return r.json();
+      }).then(function (now) {
+        line.textContent = now.text;
+        again(now.busy ? 2000 : 30000);
+        if (now.stamp === line.dataset.stamp) return;
+        return fetch(location.href).then(function (r) { return r.text(); }).then(function (html) {
+          var fresh = new DOMParser().parseFromString(html, 'text/html').getElementById('matches');
+          if (fresh) document.getElementById('matches').replaceWith(fresh);
+        });
+      }).catch(function () {
+        line.textContent = 'No connection to the dashboard. This is from when you opened the page.';
+        again(30000);
+      });
+    }
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) ping(); });
+    ping();
+  })();
   var print = document.getElementById('print');
   if (print) print.addEventListener('click', function () { window.print(); });
   // Days on the competition form. Dates and times carry down to days that are still blank, so a usual

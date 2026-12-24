@@ -42,3 +42,6 @@ SMTP_PORT = int(text("SMTP_PORT", "587"))
 SMTP_USER = text("SMTP_USER")
 SMTP_PASSWORD = text("SMTP_PASSWORD")
 MAIL_FROM = text("MAIL_FROM", "dashboard@localhost")
+
+# --- The Blue Alliance (without a key, matches are only what people type in)
+TBA_API_KEY = text("TBA_API_KEY")  # a Read API key from thebluealliance.com/account

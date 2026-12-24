@@ -156,6 +156,49 @@ CREATE TABLE IF NOT EXISTS comp_orders (
     arrived_at       TEXT
 );
 CREATE INDEX IF NOT EXISTS comp_orders_item ON comp_orders (item_id);
+CREATE TABLE IF NOT EXISTS comp_matches (         -- see matches.py for how the two kinds of columns fit together
+    id             INTEGER PRIMARY KEY,
+    competition_id INTEGER NOT NULL REFERENCES comp_competitions(id) ON DELETE CASCADE,
+    level          TEXT NOT NULL,                 -- pm, qm, ef, qf, sf (playoffs) or f, as on The Blue Alliance
+    set_number     INTEGER NOT NULL,
+    number         INTEGER NOT NULL,
+    event_key      TEXT NOT NULL DEFAULT '',      -- The Blue Alliance event the next columns came from; blank: it isn't there
+    key            TEXT,
+    red            TEXT NOT NULL DEFAULT '',      -- team numbers, comma-separated
+    blue           TEXT NOT NULL DEFAULT '',
+    scheduled_at   TEXT,                          -- YYYY-MM-DDTHH:MM team time, like the next two
+    predicted_at   TEXT,
+    actual_at      TEXT,
+    red_score      INTEGER,                       -- NULL: not played
+    blue_score     INTEGER,
+    winner         TEXT NOT NULL DEFAULT '',
+    typed          TEXT NOT NULL DEFAULT '{}',    -- what people typed, as JSON. Wins over the columns above; updates never touch it
+    by_hand        INTEGER NOT NULL DEFAULT 0,    -- someone added this match here
+    UNIQUE (competition_id, level, set_number, number)
+);
+CREATE TABLE IF NOT EXISTS comp_teams (
+    competition_id INTEGER NOT NULL REFERENCES comp_competitions(id) ON DELETE CASCADE,
+    team           TEXT NOT NULL,                 -- 6962, or 6962B at some off-season events
+    event_key      TEXT NOT NULL DEFAULT '',
+    name           TEXT NOT NULL DEFAULT '',
+    city           TEXT NOT NULL DEFAULT '',
+    rank           INTEGER,
+    wins           INTEGER,
+    losses         INTEGER,
+    ties           INTEGER,
+    typed_name     TEXT NOT NULL DEFAULT '',
+    by_hand        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (competition_id, team)
+);
+CREATE TABLE IF NOT EXISTS comp_tba (             -- when each competition was last updated. Times are Unix seconds
+    competition_id INTEGER PRIMARY KEY REFERENCES comp_competitions(id) ON DELETE CASCADE,
+    event_key      TEXT NOT NULL,
+    tried_at       INTEGER NOT NULL DEFAULT 0,
+    done_at        INTEGER NOT NULL DEFAULT 0,
+    ok_at          INTEGER NOT NULL DEFAULT 0,
+    error          TEXT NOT NULL DEFAULT '',
+    etags          TEXT NOT NULL DEFAULT '{}'     -- so The Blue Alliance only sends what changed
+);
 """
 
 

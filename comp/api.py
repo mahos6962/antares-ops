@@ -1,7 +1,9 @@
 """/api/comp: the same data and rules as the pages, with the app's bearer tokens and error format."""
+import time
+
 from flask import Blueprint, jsonify, request
 
-from . import carpool, inventory, logic, packing, rooms
+from . import carpool, inventory, logic, matches, packing, rooms, tba
 from .host import main as m
 
 bp = Blueprint("comp_api", __name__, url_prefix="/api/comp")
@@ -547,6 +549,124 @@ def order_arrived(order_id):
     return m.api_error(400, error) if error else order_reply(order_id)
 
 
+# ---------------------------------------------------------------- matches and teams
+def match_json(x):
+    return {k: x[k] for k in ("id", "competition_id", "name", "level", "set_number", "number", "red", "blue", "scheduled_at", "time", "red_score", "blue_score",
+                              "played", "winner", "on_tba", "typed")} | {"our_alliance": x["ours"], "our_result": x["result"]}
+
+
+def team_json(t):
+    return {k: t[k] for k in ("team", "name", "city", "rank", "wins", "losses", "ties", "on_tba")}
+
+
+def match_reply(match_id):
+    return jsonify(match_json(matches.get_match(m.current_member(), match_id)[0]))
+
+
+def updated_json(comp):
+    s = tba.state(comp) if comp["tba_event_key"] else None
+    return {"updated_seconds_ago": max(0, int(time.time() - s["ok_at"])) if s and s["ok_at"] else None, "updating": bool(s and s["busy"]), "error": (s and s["error"]) or None}
+
+
+@bp.get("/competitions/<int:comp_id>/matches")
+@m.api_auth
+def match_list(comp_id):
+    show = request.args.get("show", "all")
+    if show not in matches.SHOW:
+        return m.api_error(400, f"show must be one of: {', '.join(matches.SHOW)}")
+    comp = logic.get_competition(m.current_member(), comp_id)
+    tba.start(comp)
+    ours = matches.next_match(matches.list_matches(comp))
+    return jsonify({**updated_json(comp), "our_next_match_id": ours["id"] if ours else None, "matches": [match_json(x) for x in matches.list_matches(comp, show)]})
+
+
+@bp.post("/competitions/<int:comp_id>/matches")
+@m.api_auth
+def match_create(comp_id):
+    me = m.current_member()
+    if not matches.can_edit(me):
+        return m.api_error(403, matches.ONLY_EDITORS)
+    error, match_id = matches.add_match(me, logic.get_competition(me, comp_id), body())
+    return m.api_error(400, error) if error else match_reply(match_id)
+
+
+@bp.post("/competitions/<int:comp_id>/matches/update")
+@m.api_auth
+def match_refresh(comp_id):
+    me = m.current_member()
+    if not matches.can_edit(me):
+        return m.api_error(403, matches.ONLY_EDITORS)
+    comp = logic.get_competition(me, comp_id)
+    if not tba.configured() or not comp["tba_event_key"]:
+        return m.api_error(400, "The Blue Alliance isn't set up for this competition yet.")
+    return jsonify({"started": tba.start(comp, ask=True), **updated_json(comp)})
+
+
+@bp.get("/matches/<int:match_id>")
+@m.api_auth
+def match(match_id):
+    return match_reply(match_id)
+
+
+@bp.patch("/matches/<int:match_id>")
+@m.api_auth
+def match_edit(match_id):
+    me = m.current_member()
+    if not matches.can_edit(me):
+        return m.api_error(403, matches.ONLY_EDITORS)
+    x, _ = matches.get_match(me, match_id)
+    error = matches.update_match(me, x, {**{k: x[k] for k in matches.FIELDS}, **body()})
+    return m.api_error(400, error) if error else match_reply(match_id)
+
+
+@bp.delete("/matches/<int:match_id>")
+@m.api_auth
+def match_delete(match_id):
+    me = m.current_member()
+    if not logic.can_delete(me):
+        return m.api_error(403, matches.ONLY_CAPTAINS)
+    error = matches.delete_match(me, matches.get_match(me, match_id)[0])
+    return m.api_error(400, error) if error else jsonify({"deleted": match_id})
+
+
+@bp.get("/competitions/<int:comp_id>/teams")
+@m.api_auth
+def team_list(comp_id):
+    comp = logic.get_competition(m.current_member(), comp_id)
+    tba.start(comp)
+    return jsonify({**updated_json(comp), "teams": [team_json(t) for t in matches.list_teams(comp)]})
+
+
+@bp.get("/competitions/<int:comp_id>/teams/<team>")
+@m.api_auth
+def team(comp_id, team):
+    t, found = matches.get_team(logic.get_competition(m.current_member(), comp_id), team)
+    return jsonify({**team_json(t), "matches": [match_json(x) for x in found]})
+
+
+@bp.put("/competitions/<int:comp_id>/teams/<team>")
+@m.api_auth
+def team_save(comp_id, team):
+    me = m.current_member()
+    if not matches.can_edit(me):
+        return m.api_error(403, matches.ONLY_EDITORS)
+    comp = logic.get_competition(me, comp_id)
+    error, key = matches.save_team(me, comp, team, body().get("name"))
+    return m.api_error(400, error) if error else jsonify(team_json(matches.get_team(comp, key)[0]))
+
+
+@bp.delete("/competitions/<int:comp_id>/teams/<team>")
+@m.api_auth
+def team_delete(comp_id, team):
+    me = m.current_member()
+    if not logic.can_delete(me):
+        return m.api_error(403, matches.ONLY_CAPTAINS)
+    comp = logic.get_competition(me, comp_id)
+    t, _ = matches.get_team(comp, team)
+    error = matches.delete_team(me, comp, t)
+    return m.api_error(400, error) if error else jsonify({"deleted": t["team"]})
+
+
 # ---------------------------------------------------------------- description
 def _id(name):
     return {"name": name, "in": "path", "required": True, "schema": {"type": "integer"}}
@@ -607,6 +727,20 @@ def _stock(required=(), count=False):
     return {"type": "object", "required": list(required), "properties": fields}
 
 
+TEAM = {"name": "team", "in": "path", "required": True, "schema": {"type": "string"}, "description": "Team number, e.g. 6962"}
+
+
+def _game(new):
+    teams = {"type": "array", "maxItems": 4, "items": {"type": "string"}, "description": "Team numbers"}
+    score = {"type": ["integer", "null"], "minimum": 0}
+    fields = {"red": teams, "blue": teams, "scheduled_at": {"type": ["string", "null"], "description": "YYYY-MM-DDTHH:MM, team time"},
+              "red_score": score, "blue_score": score}
+    if new:
+        fields = {"level": {"type": "string", "enum": list(matches.TYPED_LEVELS), "default": "qm", "description": "pm practice, qm qualification, sf playoff, f final"},
+                  "number": {"type": "integer", "minimum": 1}, **fields}
+    return {"type": "object", "required": ["number"] if new else [], "properties": fields}
+
+
 def _order(new):
     fields = {"quantity": {"type": "integer", "minimum": 1, "default": 1}, "link": {"type": "string"}, "notes": {"type": "string"}}
     if new:
@@ -636,7 +770,7 @@ def openapi():
     return jsonify({
         "openapi": "3.1.0",
         "info": {"title": "Antares 6962 Comp API", "version": "1.0",
-                 "description": "Competitions, pit shifts, carpool, rooms, packing and inventory. Same bearer tokens as /api/openapi.json."},
+                 "description": "Competitions, pit shifts, carpool, rooms, packing, inventory and matches. Same bearer tokens as /api/openapi.json."},
         "servers": [{"url": request.host_url.rstrip("/")}],
         "paths": {
             "/api/comp/current": {"get": op(
@@ -714,6 +848,23 @@ def openapi():
             "/api/comp/inventory/import": {"post": op(
                 "Import CSV text with a heading row (leadership). Only shows what would happen unless save is true", "importInventory",
                 body={"type": "object", "required": ["csv"], "properties": {"csv": {"type": "string"}, "save": {"type": "boolean", "default": False}}})},
+            "/api/comp/competitions/{comp_id}/matches": {
+                "get": op("Matches at a competition, in order. Saved data; if it's getting old, an update from The Blue Alliance starts", "listMatches", [
+                    _id("comp_id"), {"name": "show", "in": "query", "schema": {"type": "string", "enum": list(matches.SHOW), "default": "all"}}]),
+                "post": op("Add a match by hand (leadership)", "createMatch", [_id("comp_id")], body=_game(True))},
+            "/api/comp/competitions/{comp_id}/matches/update": {"post": op(
+                "Update from The Blue Alliance now (leadership). It runs in the background", "updateMatches", [_id("comp_id")])},
+            "/api/comp/matches/{match_id}": {
+                "get": op("One match", "getMatch", [_id("match_id")]),
+                "patch": op("Correct a match (leadership). Updates never overwrite it; null goes back to what The Blue Alliance says. typed lists the corrected fields",
+                            "updateMatch", [_id("match_id")], body=_game(False)),
+                "delete": op("Delete a match that was added by hand (captains)", "deleteMatch", [_id("match_id")])},
+            "/api/comp/competitions/{comp_id}/teams": {"get": op("Teams at a competition, by rank", "listTeams", [_id("comp_id")])},
+            "/api/comp/competitions/{comp_id}/teams/{team}": {
+                "get": op("One team with its matches", "getTeam", [_id("comp_id"), TEAM]),
+                "put": op("Add a team by hand, or change its name; a blank name goes back to The Blue Alliance's (leadership)", "saveTeam", [_id("comp_id"), TEAM],
+                          body={"type": "object", "properties": {"name": {"type": "string"}}}),
+                "delete": op("Delete a team that was added by hand and isn't in a match (captains)", "deleteTeam", [_id("comp_id"), TEAM])},
             "/api/comp/orders": {"post": op("Ask for more of an item or something new (anyone)", "createOrder", body=_order(True))},
             "/api/comp/orders/{order_id}": {
                 "patch": op("Change an order, or mark it ordered or needed (leadership)", "updateOrder", [_id("order_id")], body=_order(False)),
