@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Antares 6962 – Attendance</title>
+  {% if logo %}<link rel="icon" href="{{ url_for('static', filename=logo) }}">{% endif %}
+  <style>
+    /* Fonts, served from static/fonts. Titles: Josefin Sans (the overrides centre its capitals on the line).
+       Text: the real Franklin Gothic where the device has it, otherwise Libre Franklin, its free version. */
+    @font-face { font-family: "Josefin Sans"; font-weight: 100 700; font-display: swap; ascent-override: 95%; descent-override: 25%; line-gap-override: 0%; src: url("{{ url_for('static', filename='fonts/josefin-sans-latin.woff2') }}") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "Team Franklin"; font-weight: 100 500; font-display: swap; src: local("Franklin Gothic Book"), url("{{ url_for('static', filename='fonts/libre-franklin-latin.woff2') }}") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "Team Franklin"; font-weight: 600 900; font-display: swap; src: local("Franklin Gothic Demi"), url("{{ url_for('static', filename='fonts/libre-franklin-latin.woff2') }}") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "Josefin Sans"; font-weight: 100 700; font-display: swap; ascent-override: 95%; descent-override: 25%; line-gap-override: 0%; src: url("{{ url_for('static', filename='fonts/josefin-sans-latin-ext.woff2') }}") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: "Team Franklin"; font-weight: 100 500; font-display: swap; src: local("Franklin Gothic Book"), url("{{ url_for('static', filename='fonts/libre-franklin-latin-ext.woff2') }}") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: "Team Franklin"; font-weight: 600 900; font-display: swap; src: local("Franklin Gothic Demi"), url("{{ url_for('static', filename='fonts/libre-franklin-latin-ext.woff2') }}") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    /* Antares theme: dark only, using the logo's own navy and yellow. Reuse these variables for anything new. */
+    :root {
+      color-scheme: dark;
+      --bg: #252d45;          /* page: the logo navy */
+      --surface: #1d2335;     /* cards, inputs */
+      --blue: #b7c6f0;        /* light blue: text, borders, links */
+      --blue-dark: #e3e9fa;   /* near-white blue: headings */
+      --blue-tint: #323d5e;   /* soft backgrounds */
+      --fill: #45568a;        /* solid blue behind white text */
+      --fill-hover: #52649c;
+      --yellow: #f0da8a;      /* the logo yellow */
+      --yellow-dark: #d3b954;
+      --yellow-ink: #f0da8a;  /* text on yellow-tint */
+      --yellow-tint: #3b3829;
+      --on-yellow: #051c47;   /* text on yellow */
+      --text: #e6eaf6;
+      --muted: #b0bad2;
+      --line: #3b4668;
+      --green: #86d796; --green-tint: #1f3d2c;
+      --red: #ff9a8d; --red-ink: #ffaba0; --red-tint: #4a2630;
+      --off: #2a3350; --faint: #75809d;
+      --art: #f0da8a;         /* constellation */
+      --art-strength: .28;    /* dimmed so text stays readable over it */
+      --radius: 16px;         /* cards, panels */
+      --radius-sm: 10px;      /* inputs, buttons, flashes */
+      --topbar-h: 76px;
+      --font-title: "Josefin Sans", system-ui, sans-serif;
+      --font-copy: "Team Franklin", "Franklin Gothic Book", "Libre Franklin", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; scrollbar-color: var(--muted) transparent; }
+    body { font: 16px/1.5 var(--font-copy); margin: 0; color: var(--text); background: var(--bg); }
+    /* The Antares constellation, fixed behind the page. The image is only a shape; --art colors it. */
+    body::before { content: ""; position: fixed; inset: var(--topbar-h) 0 0 0; z-index: -1; pointer-events: none; background: var(--art); opacity: var(--art-strength); -webkit-mask: url("{{ url_for('static', filename='constellation.png') }}") center / min(88vw, 1100px) auto no-repeat; mask: url("{{ url_for('static', filename='constellation.png') }}") center / min(88vw, 1100px) auto no-repeat; }
+
+    .brand { display: flex; align-items: center; gap: .65rem; font-size: 1.1rem; }
+    .brand img { height: 40px; width: auto; display: block; }
+
+    main { max-width: 860px; margin: 1.5rem auto; padding: 0 1rem; }
+    h1, h2, h3, h4 { font-family: var(--font-title); font-weight: 700; line-height: 1.25; }
+    h2 { color: var(--blue-dark); }
+    h3 { margin: 0 0 .25rem; color: var(--blue-dark); }
+    h4 { color: var(--blue); margin-bottom: .4rem; }
+    a { color: var(--blue); }
+
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.35rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(9, 46, 112, .06); }
+    .muted { color: var(--muted); font-size: .9rem; }
+    .description { white-space: pre-line; background: var(--blue-tint); border-left: 4px solid var(--yellow); border-radius: var(--radius-sm); padding: .7rem .9rem; margin: .8rem 0 .2rem; }
+    .preview { margin: .35rem 0 0; color: var(--text); font-size: .93rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .flash { background: var(--yellow-tint); border: 1px solid var(--yellow); border-left: 6px solid var(--yellow); border-radius: var(--radius-sm); padding: .6rem .9rem; margin-bottom: 1rem; }
+
+    .badge { display: inline-block; font-family: var(--font-copy); padding: .1rem .6rem; border-radius: 999px; font-size: .8rem; background: var(--blue-tint); color: var(--blue-dark); }
+    .badge.present { background: var(--green-tint); color: var(--green); }
+    .badge.late, .badge.excused { background: var(--yellow-tint); color: var(--yellow-ink); }
+    .badge.absent { background: var(--blue-tint); color: var(--blue-dark); }
+    .badge.late_unexcused, .badge.absent_unexcused, .badge.not_coming { background: var(--red-tint); color: var(--red-ink); }
+    .badge.leadership { background: var(--yellow); color: var(--on-yellow); font-size: .75rem; vertical-align: middle; }
+    .row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: 1em 0; }
+    .row label { flex: 1 1 200px; }
+    fieldset.repeat { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .4rem 1rem .2rem; margin: 1em 0; }
+    fieldset.repeat legend { color: var(--blue-dark); font-weight: 600; padding: 0 .3rem; }
+    .weekdays { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+    .chip { display: inline-flex; align-items: center; gap: .3rem; background: var(--blue-tint); border: 1px solid var(--line); border-radius: 999px; padding: .2rem .7rem; cursor: pointer; }
+    .chip:has(input:checked) { background: var(--yellow-tint); border-color: var(--yellow); }
+    .chip.small { font-size: .8rem; padding: .1rem .5rem; margin: .1rem 0; }
+    td.actions { white-space: nowrap; }
+    td.actions form { display: inline; }
+    input[type=time], input[type=date], input[type=search] { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+
+    a.event { display: flex; justify-content: space-between; color: inherit; text-decoration: none; }
+    .card:has(a.event):hover { border-color: var(--yellow); box-shadow: 0 2px 8px rgba(9, 46, 112, .12); }
+    a.event:hover h3 { color: var(--blue); }
+
+    table { width: 100%; border-collapse: collapse; }
+    th { color: var(--blue-dark); font-size: .9rem; }
+    th, td { text-align: left; padding: .45rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+
+    select, textarea, input[type=text], input[type=email], input[type=datetime-local] {
+      font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
+    }
+    select:focus, textarea:focus, input:focus { outline: 2px solid var(--yellow); outline-offset: 1px; border-color: var(--blue); }
+    textarea { width: 100%; }
+    input[type=text], input[type=email], input[type=datetime-local] { width: 100%; max-width: 360px; }
+
+    button { font: inherit; background: var(--fill); color: #fff; border: 0; border-radius: var(--radius-sm); padding: .5rem 1.1rem; cursor: pointer; font-weight: 600; }
+    button:hover { background: var(--fill-hover); box-shadow: 0 0 0 3px var(--yellow); }
+    button.danger { background: #c0392b; }
+    button.danger:hover { background: #a93226; box-shadow: none; }
+    button.ghost { background: transparent; color: inherit; border: 1px solid currentColor; padding: .3rem .8rem; }
+    button.ghost:hover { background: var(--yellow); color: var(--on-yellow); border-color: var(--yellow); box-shadow: none; }
+    .display { font-family: var(--font-title); }
+
+    /* ---------- layout: top bar + icon sidebar ---------- */
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; height: var(--topbar-h); padding: 0 1.5rem; background: var(--bg); border-bottom: 4px solid var(--yellow); position: sticky; top: 0; z-index: 5; }
+    .topbar .brand { color: var(--blue); text-decoration: none; }
+    .topbar .brand img { height: 44px; }
+    .wordmark { font-family: var(--font-title); font-weight: 700; font-size: 2rem; letter-spacing: .04em; color: var(--blue); line-height: 1; }
+    .topbar .actions { display: flex; align-items: center; gap: .6rem; }
+    .topbar .actions form { display: inline; }
+    .btn-logout { display: inline-block; font-family: var(--font-copy); font-weight: 600; color: var(--on-yellow); background: var(--yellow); border-radius: 999px; padding: .4rem 1.1rem; text-decoration: none; }
+    .btn-logout:hover { background: var(--fill); color: #fff; }
+    .topbar button.ghost { color: var(--blue); }
+    .topbar a.ghost-link { color: var(--blue); text-decoration: none; font-weight: 600; border: 1px solid currentColor; border-radius: 999px; padding: .3rem .8rem; }
+    .topbar a.ghost-link:hover, .topbar a.ghost-link.on { background: var(--yellow); color: var(--on-yellow); border-color: var(--yellow); }
+
+    .shell { display: grid; grid-template-columns: 112px minmax(0, 1fr); min-height: calc(100vh - var(--topbar-h)); }
+    .sidebar { border-right: 2px solid var(--line); padding: 1.5rem 0; display: flex; flex-direction: column; align-items: center; gap: 1.6rem; position: sticky; top: var(--topbar-h); height: calc(100vh - var(--topbar-h)); overflow-y: auto; }
+    .sidebar a { display: flex; flex-direction: column; align-items: center; gap: .35rem; text-decoration: none; color: var(--blue); font-family: var(--font-copy); font-weight: 600; font-size: .95rem; }
+    .sidebar .icon { width: 60px; height: 60px; border-radius: 50%; border: 2px solid var(--blue); display: grid; place-items: center; background: var(--surface); transition: background .15s; }
+    .sidebar .icon svg { width: 28px; height: 28px; }
+    .sidebar a:hover .icon { background: var(--yellow-tint); }
+    .sidebar a.active .icon { background: var(--yellow); border-color: var(--yellow); color: var(--on-yellow); }
+    .sidebar a.active { color: var(--blue-dark); }
+    .shell main { max-width: 1180px; width: 100%; margin: 0; padding: 1.5rem 2rem 3rem; }
+
+    .hello { font-family: var(--font-title); font-size: 2.6rem; font-weight: 700; color: var(--blue-dark); margin: .2rem 0 1.2rem; }
+    .hello span { color: var(--blue); }
+    .dash-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr); gap: 1.5rem; align-items: start; }
+    .section-title { font-family: var(--font-title); font-size: 1.7rem; color: var(--blue); margin: 0 0 .7rem; }
+
+    .ev { background: var(--surface); border: 2px solid var(--blue-tint); border-radius: var(--radius); padding: 1rem 1.25rem 1.1rem; margin-bottom: 1rem; transition: border-color .15s; }
+    .ev:hover { border-color: var(--yellow); }
+    .ev h3 { font-family: var(--font-title); font-size: 1.45rem; margin: 0; }
+    .ev h3 a { color: var(--blue); text-decoration: none; }
+    .ev h3 a:hover { color: var(--blue-dark); text-decoration: underline; text-decoration-color: var(--yellow); }
+    .ev .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; margin: .25rem 0 .7rem; font-weight: 600; color: var(--blue-dark); }
+    .kind { font-family: var(--font-copy); color: var(--blue); background: var(--blue-tint); border-radius: 999px; padding: .05rem .75rem; text-transform: capitalize; }
+
+    /* late / not coming (everyone is coming by default) */
+    .rsvp { display: flex; flex-direction: column; gap: .5rem; max-width: 520px; }
+    .rsvp-row { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+    .rsvp-state { font-weight: 700; color: var(--green); min-width: 6.5rem; }
+    .rsvp-state.late { color: var(--yellow-ink); }
+    .rsvp-state.not_coming { color: var(--red-ink); }
+    .seg { display: flex; flex: 1; min-width: 220px; border: 2px solid var(--blue); border-radius: var(--radius-sm); overflow: hidden; }
+    .seg button { flex: 1; background: var(--surface); color: var(--blue); border: 0; border-radius: 0; padding: .45rem .5rem; font-weight: 600; }
+    .seg button + button { border-left: 2px solid var(--blue); }
+    .seg button:hover { background: var(--yellow-tint); box-shadow: none; }
+    .seg button.on.late { background: var(--yellow); color: var(--on-yellow); }
+    .seg button.on.not { background: var(--fill-hover); color: var(--yellow); }
+    .rsvp .why { display: none; flex-wrap: wrap; align-items: flex-end; gap: .4rem; background: var(--blue-tint); border-radius: var(--radius-sm); padding: .6rem; }
+    .rsvp.open-late .why-late, .rsvp.open-not .why-not { display: flex; }
+    .rsvp .why select, .rsvp .why input[type=text] { flex: 1 1 150px; max-width: none; }
+    .rsvp .why button { padding: .45rem 1rem; }
+    .rsvp .arrive { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; font-weight: 600; color: var(--blue-dark); }
+    .rsvp .undo button { background: none; color: var(--blue); padding: 0; font-weight: 600; font-size: .9rem; text-decoration: underline; text-decoration-color: var(--yellow); }
+    .rsvp .undo button:hover { background: none; box-shadow: none; color: var(--blue-dark); }
+
+    .panel { background: var(--surface); border: 2px solid var(--yellow); border-radius: var(--radius); padding: 1.1rem 1.25rem; }
+    .panel .section-title { color: var(--blue-dark); }
+    .ann { border-bottom: 1px solid var(--line); padding: .6rem 0; white-space: pre-line; }
+    .ann:last-child { border-bottom: 0; }
+    .ann .muted { display: block; font-size: .8rem; margin-top: .2rem; white-space: normal; }
+
+
+    /* captain dashboard: action tiles, card admin links, compose dialog */
+    .dash-top { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-bottom: 1.2rem; }
+    .dash-top .hello { margin: 0; flex: 1 1 auto; }
+    .tiles { display: flex; flex-wrap: wrap; gap: .9rem; }
+    .tile { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-width: 190px; padding: .95rem 1.4rem; border-radius: var(--radius); font-family: var(--font-copy); font-weight: 600; font-size: 1.2rem; text-decoration: none; cursor: pointer; border: 2px solid var(--blue); background: var(--surface); color: var(--blue); }
+    .tile:hover { background: var(--yellow-tint); box-shadow: none; }
+    .tile.primary { background: var(--yellow); border-color: var(--yellow); color: var(--on-yellow); }
+    .tile.primary:hover { background: var(--fill); border-color: var(--blue); color: #fff; }
+    .ev .top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+    .admin { display: flex; align-items: center; gap: .5rem; white-space: nowrap; font-family: var(--font-copy); font-weight: 600; }
+    .admin form { display: inline; }
+    .admin a, .admin button { color: var(--blue); background: none; border: 0; padding: 0; font: inherit; text-decoration: none; cursor: pointer; }
+    .admin button.del { color: var(--red); }
+    .admin a:hover, .admin button:hover { text-decoration: underline; text-decoration-color: var(--yellow); background: none; box-shadow: none; }
+    .admin .sep { width: 2px; height: 1.1em; background: var(--line); }
+    /* Roster */
+    .saved { font-size: .85rem; font-weight: 600; }
+    .saved.ok { color: var(--green); }
+    .saved.err { color: var(--red); }
+    tr[id$="-row"], #excuses { scroll-margin-top: calc(var(--topbar-h) + 1rem); }
+    /* Team attendance history */
+    .hist-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1rem; margin-bottom: 1rem; }
+    .hist-filters label { font-weight: 600; color: var(--blue-dark); font-size: .9rem; }
+    .hist-filters select, .hist-filters input { display: block; margin-top: .2rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: .3rem; margin-left: auto; }
+    .hist-wrap { overflow: auto; max-height: calc(100vh - var(--topbar-h) - 13rem); min-height: 300px; background: var(--surface); border: 2px solid var(--blue-tint); border-radius: var(--radius); }
+    table.hist { border-collapse: separate; border-spacing: 0; font-size: .82rem; width: max-content; min-width: 100%; margin: 0; }
+    table.hist th, table.hist td { padding: .3rem .45rem; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--surface); }
+    table.hist thead th { position: sticky; top: 0; z-index: 2; background: var(--fill); color: #fff; font-family: var(--font-copy); font-weight: 600; vertical-align: bottom; text-align: center; }
+    table.hist thead th a { color: var(--yellow); text-decoration: none; }
+    table.hist .ev-kind { display: block; font-size: .65rem; font-weight: 400; opacity: .85; max-width: 6.5rem; overflow: hidden; text-overflow: ellipsis; margin: 0 auto; }
+    table.hist .c-grade, table.hist .c-year { text-align: center; width: 2.6rem; min-width: 2.6rem; position: sticky; z-index: 1; }
+    table.hist .c-grade { left: 0; }
+    table.hist .c-year { left: 2.6rem; }
+    table.hist .c-name { position: sticky; left: 5.2rem; z-index: 1; border-right: 2px solid var(--blue-tint); }
+    table.hist thead .c-grade, table.hist thead .c-year, table.hist thead .c-name { z-index: 3; }
+    table.hist .c-ev { text-align: center; }
+    table.hist .c-ev .badge { font-size: .72rem; padding: .05rem .45rem; }
+    table.hist .c-num { text-align: right; color: var(--blue-dark); }
+    table.hist .c-pct { text-align: right; font-weight: 600; }
+    table.hist tbody tr:hover td { background: var(--yellow-tint); }
+    table.hist tbody tr:hover td.c-pct[style] { filter: brightness(.96); }
+    table.hist .na { color: var(--faint); }
+    .pill { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .72rem; margin-right: .2rem; background: var(--blue-tint); color: var(--blue-dark); }
+    .pill.st-rookie { background: #3d2f58; color: #d9c2f7; }
+    .pill.st-confirmed-member { background: #1f433c; color: #a5e3d3; }
+    .pill.st-leadership, .pill.st-captain, .pill.st-subteam-lead { background: var(--yellow-tint); color: var(--yellow-ink); }
+    .pill.st-student-mentor { background: var(--blue-tint); color: var(--blue-dark); }
+    .pill.team { background: #4b2b43; color: #f2bfe0; }
+    .google-btn { display: inline-flex; align-items: center; gap: .7rem; background: #fff; color: #1f1f1f; border: 2px solid var(--blue-tint); border-radius: 999px; padding: .6rem 1.4rem; font-weight: 600; text-decoration: none; }
+    .google-btn:hover { border-color: var(--yellow); }
+    .setup-note { background: var(--yellow-tint); border-radius: 12px; padding: .7rem 1rem; color: var(--yellow-ink); font-size: .9rem; }
+    /* Announcements tab + unread badge */
+    .sidebar .icon { position: relative; }
+    .unread-dot { position: absolute; top: -4px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: #ed4245; color: #fff; border: 3px solid var(--bg); font: 700 .75rem/16px var(--font-copy); text-align: center; }
+    .dash-top { justify-content: flex-start; }
+    .dash-top .hello { flex: 0 0 auto; }
+    .dash-events, .ann-list { max-width: 900px; }
+    .ann-card { background: var(--surface); border: 2px solid var(--blue-tint); border-radius: var(--radius); padding: .9rem 1.25rem; margin-bottom: .9rem; }
+    .ann-card.unread { border-color: var(--yellow); }
+    .ann-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; font-size: .85rem; }
+    .ann-head form { margin-left: auto; }
+    .ann-body { white-space: pre-line; margin-top: .4rem; }
+    .new-tag { background: #ed4245; color: #fff; border-radius: 999px; padding: 0 .55rem; font-size: .72rem; font-weight: 700; }
+    .ann-card .to { display: inline-block; background: var(--yellow-tint); color: var(--yellow-ink); border: 1px solid var(--yellow); border-radius: 999px; padding: 0 .55rem; font-size: .75rem; font-weight: 700; }
+    .ann-card .del { background: none; border: 0; padding: 0; color: var(--red); font-size: .8rem; font-weight: 600; }
+    .ann-card .del:hover { background: none; box-shadow: none; text-decoration: underline; }
+    .back-link { display: inline-block; margin-bottom: .8rem; font-family: var(--font-copy); font-weight: 600; color: var(--on-yellow); background: var(--yellow); border-radius: 999px; padding: .35rem 1rem; text-decoration: none; }
+    .back-link:hover { background: var(--fill); color: #fff; }
+    .tally { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .45rem; }
+    .take tr.group-row th { background: var(--blue-tint); color: var(--blue-dark); text-align: left; font-family: var(--font-copy); border-radius: 10px; padding: .45rem .7rem; }
+    .ann .del { background: none; border: 0; padding: 0; color: var(--red); font-size: .8rem; font-weight: 600; margin-left: .4rem; }
+    .ann .del:hover { background: none; box-shadow: none; text-decoration: underline; }
+    dialog.compose { background: var(--surface); color: var(--text); border: 2px solid var(--yellow); border-radius: var(--radius); padding: 1.3rem 1.5rem; width: min(520px, 92vw); }
+    dialog.compose::backdrop { background: rgba(5, 28, 71, .45); }
+    dialog.compose h2 { font-family: var(--font-title); margin: 0 0 .7rem; }
+    dialog.compose .btns { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .8rem; }
+    dialog.compose button.ghost { color: var(--blue); }
+    dialog.compose .send-to { display: flex; flex-direction: column; gap: .25rem; margin-top: .7rem; font-weight: 600; color: var(--blue-dark); }
+    dialog.compose .send-to select { max-width: 260px; }
+    .ann .to { display: inline-block; margin-right: .45rem; background: var(--yellow-tint); color: var(--yellow-ink); border: 1px solid var(--yellow); border-radius: 999px; padding: 0 .55rem; font-size: .75rem; font-weight: 700; vertical-align: 1px; }
+
+    /* captain "view as" + attendance taking */
+    .preview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; background: var(--yellow-tint); border: 2px dashed var(--yellow-dark); border-radius: var(--radius-sm); padding: .55rem .9rem; margin-bottom: 1rem; color: var(--blue-dark); }
+    .preview-bar form { display: inline; }
+    .preview-bar button { padding: .3rem .9rem; }
+    .view-opts { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
+    .view-opts .tile { min-width: 0; font-size: 1rem; padding: .6rem 1rem; }
+    .view-lead { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; border-top: 1px solid var(--line); padding-top: .9rem; }
+    .view-lead label { display: flex; flex-direction: column; gap: .3rem; font-weight: 600; color: var(--blue-dark); flex: 1 1 260px; }
+    .ev-head { margin-bottom: .7rem; }
+    .day-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: -.4rem 0 1.2rem; }
+    .day-nav a { text-decoration: none; font-weight: 600; padding: .3rem .75rem; border: 2px solid var(--blue-tint); border-radius: 999px; background: var(--surface); }
+    .day-nav a:hover { border-color: var(--yellow); }
+    .day-nav form { display: inline-flex; gap: .4rem; }
+    .take { width: 100%; }
+    .take td { vertical-align: middle; }
+    .take .who strong { display: block; }
+    .marks { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .marks label { cursor: pointer; position: relative; }  /* keeps the hidden radio inside its scrolling list */
+    .marks input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .marks span { display: inline-block; padding: .25rem .65rem; border: 2px solid var(--line); border-radius: 999px; font-size: .85rem; font-weight: 600; color: var(--blue-dark); background: var(--surface); white-space: nowrap; }
+    .marks label:hover span { border-color: var(--yellow); }
+    .marks input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 1px; }
+    .marks input:checked + span.present { background: #1d6b2c; border-color: #1d6b2c; color: #fff; }
+    .marks input:checked + span.late { background: var(--yellow); border-color: var(--yellow); color: var(--on-yellow); }
+    .marks input:checked + span.absent { background: var(--fill); border-color: var(--blue); color: #fff; }
+    .marks input:checked + span.late_unexcused, .marks input:checked + span.absent_unexcused { background: #c0392b; border-color: #c0392b; color: #fff; }
+    .marks input:disabled + span { background: var(--off); color: var(--faint); border-color: var(--off); text-decoration: line-through; cursor: not-allowed; }
+    .marks label:has(input:disabled) { cursor: not-allowed; }
+
+    /* Computer: side panels (announcements next to Dashboard, history next to Attendance) replace those tabs.
+       Phone/narrow: the panels are hidden and the tabs come back. */
+    .split-side, .dash-att { display: none; }
+    /* Important tasks */
+    .task-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .6rem; color: var(--blue-dark); font-size: 1.05rem; }
+    .task-actions { display: flex; align-items: center; gap: .9rem; margin-top: .5rem; }
+    .task-actions button.ghost { color: var(--blue); }
+    .task-progress { margin-top: .35rem; font-size: .9rem; }
+    .task-progress summary { cursor: pointer; font-weight: 600; color: var(--blue); }
+    .task-actions button { padding: .25rem .8rem; font-size: .85rem; }
+    .dash-half > .tile, .dash-att > .tile { display: block; text-align: center; }
+    .people-pick { display: flex; flex-wrap: wrap; align-content: flex-start; gap: .35rem; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .5rem; font-weight: 400; }
+    .chip[hidden], .people-pick:not(:has(.chip:not([hidden]))) { display: none; }
+    .send-to .weekdays { font-weight: 400; margin: .2rem 0; }
+    .task-error { color: var(--red); margin: .5rem 0 0; }
+    /* Narrow: tasks sit between the greeting and the events; announcements keep their own tab. */
+    @media (max-width: 1099.98px) {
+      .dash3 .split { display: flex; flex-direction: column; }
+      .dash3 .split-main { display: contents; }
+      .dash3 .split-main > .dash-top { order: -2; }
+      .dash3 .split-side { display: block; order: -1; margin-bottom: 1rem; }
+      .dash3 .ann-half, .dash3 .no-tasks { display: none; }
+      .dash3 .split-side .tile { min-width: 0; padding: .5rem 1rem; font-size: 1rem; }
+      .dash3 .split-side .dash-top { margin-bottom: .5rem; }
+    }
+    .sidebar .desk-dot { display: none; }
+    @media (min-width: 1100px) {
+      .shell main.wide { max-width: 1800px; }
+      .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.75rem; align-items: start; }
+      .split-side { display: block; position: sticky; top: calc(var(--topbar-h) + 1rem); }
+      .split-side .dash-top { margin-bottom: .5rem; }
+      .split-side .section-title { margin-top: 0; }
+      .split-side .ann-list { max-height: calc(100vh - var(--topbar-h) - 7rem); overflow: auto; padding-right: .25rem; }
+      .split-side .hist-wrap { max-height: calc(100vh - var(--topbar-h) - 17rem); }
+      .sidebar a.phone-tab { display: none; }
+      .sidebar .desk-dot { display: inline-flex; }
+      /* Dashboard: announcements above important tasks, each half the screen. */
+      /* The dashboard fills the window without scrolling; each list scrolls inside its own column,
+         so greetings, headings and the bottom buttons stay on screen. */
+      .shell main.dash3 { display: flex; flex-direction: column; height: calc(100vh - var(--topbar-h)); min-height: 560px; padding-bottom: 1rem; }
+      .dash3 .split { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+      .dash3 .split-main, .dash3 .dash-events { display: flex; flex-direction: column; min-height: 0; }
+      .dash3 .dash-events { flex: 1 1 0; }
+      .dash3 .ev-scroll { flex: 1 1 0; min-height: 0; overflow: auto; padding-right: .25rem; }
+      .dash3 .split-side, .dash3 .dash-att { display: flex; flex-direction: column; gap: 1rem; min-height: 0; position: static; }
+      .dash-half > .tile { margin-top: .7rem; }
+      .dash3 .dash-half { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+      .dash3 .panel-body, .dash3 .split-side .ann-list { flex: 1 1 0; min-height: 0; max-height: none; overflow: auto; padding-right: .25rem; }
+      .dash3 .dash-att { display: none; }
+      .dash3 .tile { min-width: 0; padding: .6rem 1.1rem; font-size: 1.05rem; }
+    }
+    /* ...and for captains and leads, with room for it, a third column to take today's attendance. */
+    @media (min-width: 1500px) {
+      .shell main.has-att { max-width: none; }
+      .has-att .split { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.3fr); }
+      .dash3 .dash-att { display: flex; }
+      .sidebar a.att-tab { display: none; }  /* the dashboard column replaces the tab */
+      .att-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+      .att-head a { font-weight: 600; }
+      .dash-att .section-title { margin: 0; }
+      .dash-att .card { padding: 1rem; }
+      .dash-att .take tr:first-child:first-child { display: none; }
+      .dash-att .take tr:not(.group-row) { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); padding: .35rem 0; }
+      .dash-att .take tr.group-row { display: grid; }
+      .dash-att .take td { border: 0; padding: .15rem .3rem; }
+      .dash-att .take td:last-child { grid-column: 1 / -1; }
+      .dash-att .marks span { padding: .15rem .5rem; font-size: .78rem; }
+      .dash-att .save { position: sticky; bottom: 0; margin: 0; padding: .6rem 0; background: var(--surface); }
+    }
+    @media (max-width: 860px) {
+      .dash-grid { grid-template-columns: 1fr; }
+      .shell { grid-template-columns: minmax(0, 1fr); }
+      /* The tabs are a bar fixed to the bottom, evenly spaced. The page keeps that much room free below it,
+         so scrolling to the end brings the last thing on the page just above the bar. */
+      :root { --tabbar-h: calc(78px + env(safe-area-inset-bottom)); }
+      html { scroll-padding-bottom: calc(var(--tabbar-h) + 4.5rem); }
+      .shell { min-height: 0; padding-bottom: var(--tabbar-h); }
+      .sidebar { position: fixed; inset: auto 0 0 0; z-index: 4; height: var(--tabbar-h); overflow: visible;
+        flex-direction: row; justify-content: center; gap: .25rem; border-right: 0; border-top: 2px solid var(--line); background: var(--bg);
+        padding: 0 max(.3rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.3rem, env(safe-area-inset-left)); }
+      .sidebar a { flex: 1 1 0; min-width: 0; max-width: 130px; gap: .3rem; line-height: 1.15; text-align: center; }
+      .sidebar .icon { width: 42px; height: 42px; }
+      .sidebar .icon svg { width: 24px; height: 24px; }
+      .hist-wrap { max-height: calc(100vh - var(--topbar-h) - var(--tabbar-h) - 9rem); }
+      /* "Show completed tasks" comes after the events and stays in view just above the bar. */
+      .dash3 .split-side, .dash3 .dash-half:not(.ann-half, .no-tasks) { display: contents; }
+      .dash3 .dash-half > .dash-top, .dash3 .dash-half > .panel-body { order: -1; }
+      .dash3 .dash-half > .panel-body { margin-bottom: 1rem; }
+      .dash3 .dash-half > .tile { order: 1; position: sticky; bottom: calc(var(--tabbar-h) + .6rem); z-index: 3; box-shadow: 0 2px 12px rgba(0, 0, 0, .45); }
+      .shell main { padding: 1rem; }
+      .hello { font-size: 2rem; }
+      /* Wide tables scroll inside their card, so the page (and top bar) never slides sideways. */
+      .card:has(table) { overflow-x: auto; }
+      .topbar .actions form { display: none; }  /* the preview bar has the same button */
+    }
+    /* Phones held sideways: a shorter bar, and nothing under the notch. */
+    @media (max-width: 860px) and (max-height: 480px) {
+      :root { --tabbar-h: calc(52px + env(safe-area-inset-bottom)); }
+      .sidebar a { flex-direction: row; justify-content: center; max-width: none; font-size: .7rem; }
+      .sidebar .icon { width: 32px; height: 32px; flex: none; }
+      .sidebar .icon svg { width: 18px; height: 18px; }
+      .dash3 .dash-half > .tile { position: static; }  /* no room to keep it in view */
+    }
+    body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    @media (max-width: 380px) { .topbar .brand img, .topbar .brand svg { display: none; } }
+    /* Phones: fit the top bar, tabs and event cards to the screen. */
+    @media (max-width: 640px) {
+      .topbar { padding: 0 .7rem; gap: .5rem; }
+      .topbar .brand { gap: .35rem; min-width: 0; }
+      .topbar .brand img, .topbar .brand svg { height: 30px; width: auto; flex: none; }
+      .wordmark { font-size: .98rem; letter-spacing: 0; white-space: nowrap; }
+      .topbar .actions { gap: .35rem; font-size: .82rem; white-space: nowrap; flex: none; }
+      .topbar button.ghost, .topbar a.ghost-link, .btn-logout { padding: .3rem .6rem; }
+      .sidebar a { font-size: .62rem; letter-spacing: -.01em; }
+      .sidebar:has(> :nth-child(6)) a { font-size: .54rem; }  /* six tabs */
+      .ev .top, .ev .meta { flex-wrap: wrap; }
+      .seg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+{% set star %}<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true"><path d="M32 2 C35 22 42 29 62 32 C42 35 35 42 32 62 C29 42 22 35 2 32 C22 29 29 22 32 2 Z" fill="#f0da8a" stroke="#d3b954" stroke-width="1.5"/></svg>{% endset %}
+<header class="topbar">
+  <a class="brand" href="{{ url_for('index') }}">
+    {% if logo %}<img src="{{ url_for('static', filename=logo) }}" alt="Antares 6962 logo">{% else %}{{ star }}{% endif %}
+    <span class="wordmark">ANTARES 6962</span>
+  </a>
+  <div class="actions">
+    {% if me %}
+    {% if real_captain %}
+    {% if preview %}<form method="post" action="{{ url_for('view_as') }}"><button class="ghost" type="submit">Back to captain view</button></form>{% endif %}
+    <button class="ghost" type="button" onclick="document.getElementById('viewas').showModal()">View as…</button>
+    {% endif %}
+    <a class="ghost-link {{ 'on' if active == 'api' }}" href="{{ url_for('api_access') }}" title="API tokens for tools like an MCP server">API</a>
+    <a class="btn-logout" href="{{ url_for('logout') }}">Log out</a>
+    {% endif %}
+  </div>
+</header>
+{% if me %}
+<div class="shell">
+  <aside class="sidebar">
+    <a href="{{ url_for('index') }}" class="{{ 'active' if active == 'dashboard' }}">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>{% if unread_announcements %}<span class="unread-dot desk-dot" aria-hidden="true">{{ unread_announcements if unread_announcements < 10 else '9+' }}</span>{% endif %}</span>Dashboard</a>
+    <a href="{{ url_for('announcements_page') }}" class="phone-tab {{ 'active' if active == 'announcements' }}"{% if unread_announcements %} aria-label="Announcements, {{ unread_announcements }} unread"{% endif %}>
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>{% if unread_announcements %}<span class="unread-dot" aria-hidden="true">{{ unread_announcements if unread_announcements < 10 else '9+' }}</span>{% endif %}</span>Announcements</a>
+    {% if attendance_ui %}
+    <a href="{{ url_for('attendance') }}" class="att-tab {{ 'active' if active == 'attendance' }}">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 12l2 2 4-4"/></svg></span>Attendance</a>
+    <a href="{{ url_for('attendance_history_page') }}" class="phone-tab {{ 'active' if active == 'history' }}" title="Team attendance history">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span>History</a>
+    {% endif %}
+    <a href="{{ url_for('comp.home') }}" class="{{ 'active' if active == 'comp' }}">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/></svg></span>Comp</a>
+    {% if leadership_ui %}
+    <a href="{{ url_for('members') }}" class="{{ 'active' if active == 'members' }}">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>Roster</a>
+    {% else %}
+    <a href="{{ url_for('people') }}" class="{{ 'active' if active == 'people' }}">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/><path d="M16 14.5c3 0 6 1.5 6 4.5"/></svg></span>People</a>
+    {% endif %}
+  </aside>
+  <main class="{% block main_class %}{% endblock %}">
+    {% if preview %}<div class="preview-bar">👀 Viewing as <strong>{{ preview[1] }}</strong>{% if preview[0] == 'lead' %} (subteam lead) · read-only{% endif %}
+      <form method="post" action="{{ url_for('view_as') }}"><button type="submit">Back to captain view</button></form></div>{% endif %}
+    {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% else %}
+<main>
+  {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+  {{ self.content() }}
+</main>
+{% endif %}
+{% if real_captain %}
+<dialog id="viewas" class="compose">
+  <h2>View the app as…</h2>
+  <div class="view-opts">
+    <form method="post" action="{{ url_for('view_as') }}"><input type="hidden" name="as" value="member"><button type="submit" class="tile">A member</button></form>
+    <form method="post" action="{{ url_for('view_as') }}"><input type="hidden" name="as" value="leadership"><button type="submit" class="tile">A leadership member</button></form>
+  </div>
+  <form method="post" action="{{ url_for('view_as') }}" class="view-lead">
+    <input type="hidden" name="as" value="lead">
+    <label>A subteam lead <span class="muted">(read-only: exactly what they see)</span>
+      <select name="lead_id" required>
+        <option value="">Pick a subteam lead…</option>
+        {% for l in leads %}<option value="{{ l.id }}" {% if preview and preview[0] == 'lead' and preview[2].id == l.id %}selected{% endif %}>{{ l.name }}{% if l.subteam %} · {{ l.subteam }}{% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">View as lead</button>
+  </form>
+  <div class="btns">
+    {% if preview %}<form method="post" action="{{ url_for('view_as') }}"><button type="submit">Back to captain view</button></form>{% endif %}
+    <button type="button" class="ghost" onclick="this.closest('dialog').close()">Close</button>
+  </div>
+</dialog>
+{% endif %}
+<script>
+// Late / Not coming: open one answer form at a time and focus its first field.
+function rsvpOpen(btn, which) {
+  var box = btn.closest('.rsvp'), cls = 'open-' + which, opening = !box.classList.contains(cls);
+  box.classList.remove('open-late', 'open-not');
+  if (opening) {
+    box.classList.add(cls);
+    var field = box.querySelector('.why-' + which + ' input[type=time], .why-' + which + ' select');
+    if (field) field.focus();
+  }
+}
+</script>
+</body>
+</html>

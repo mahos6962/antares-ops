@@ -1,0 +1,46 @@
+{# Important tasks: the open ones `me` is a point person for. #}
+{% from "_macros.html" import task_card with context %}
+<div class="dash-top">
+  <h2 class="section-title">Important tasks</h2>
+  {% if task_ui %}<button type="button" class="tile primary" onclick="document.getElementById('new-task').showModal()">+ New</button>{% endif %}
+</div>
+<div class="panel-body">
+  {% for t in my_tasks %}{{ task_card(t) }}{% else %}
+  <div class="card"><p class="muted" style="margin:0">Nothing for you right now.</p></div>
+  {% endfor %}
+</div>
+<a class="tile primary" href="{{ url_for('tasks_completed') }}">Show completed tasks</a>
+{% if task_ui %}
+<dialog id="new-task" class="compose">
+  <form method="post" action="{{ url_for('task_create') }}" onsubmit="return taskCheck(this)">
+    <h2>New task</h2>
+    <p><input type="text" name="title" maxlength="200" placeholder="What needs to get done?" aria-label="Task" required autofocus style="max-width:none"></p>
+    <textarea name="details" rows="3" maxlength="2000" placeholder="Details (optional)" aria-label="Details"></textarea>
+    <label class="send-to">Due (optional) <input type="date" name="due_on"></label>
+    <div class="send-to">Point people
+      <div class="weekdays">{% for key, label in point_groups.items() %}<label class="chip"{% if key == 'leadership' %} title="Leadership, subteam leads and captains"{% endif %}><input type="checkbox" name="groups" value="{{ key }}"> {{ label }}</label>{% endfor %}</div>
+      <input type="text" placeholder="Search to add someone by name…" aria-label="Search names" oninput="taskFilter(this)" onkeydown="if (event.key === 'Enter') event.preventDefault()">
+      <div class="people-pick">{% for m in task_people %}<label class="chip" hidden><input type="checkbox" name="people" value="{{ m.id }}"> {{ m.name }}</label>{% endfor %}</div>
+    </div>
+    <p class="muted task-error" role="alert"></p>
+    <div class="btns">
+      <button type="button" class="ghost" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit">Create task</button>
+    </div>
+  </form>
+</dialog>
+<script>
+// People only show up when searched for; anyone already ticked stays visible.
+function taskFilter(input) {
+  var q = input.value.trim().toLowerCase();
+  input.parentNode.querySelectorAll('.people-pick .chip').forEach(function (c) {
+    c.hidden = !c.querySelector('input').checked && (!q || !c.textContent.toLowerCase().includes(q));
+  });
+}
+function taskCheck(form) {
+  if (form.querySelector('[name=people]:checked, [name=groups]:checked')) return true;
+  form.querySelector('.task-error').textContent = 'Pick at least one point person or group.';
+  return false;
+}
+</script>
+{% endif %}

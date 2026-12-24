@@ -1,0 +1,146 @@
+{% extends "comp/_page.html" %}
+{% macro trip_fields(t) %}
+<label class="send-to">For which day
+  <select name="day_id" required data-trip-day>{% for d in trip_days %}<option value="{{ d.id }}" data-date="{{ d.date }}" data-departs="{{ d.departs }}"{% if t and t.day_id == d.id %} selected{% endif %}>{{ d.date|day }} · {{ day_types[d.type] }}</option>{% endfor %}</select></label>
+<label class="send-to">Which way
+  <select name="direction">{% for key, label in trip_directions.items() %}<option value="{{ key }}"{% if t and t.direction == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{% set first = t or (trip_days|first) %}
+<div class="comp-two">
+  <label class="send-to">Date <input type="date" name="date" required value="{{ first.date }}"></label>
+  <label class="send-to">Leaves at <input type="time" name="departs" value="{{ first.departs }}"></label>
+</div>
+<label class="send-to">Meeting place <input type="text" name="meet_at" maxlength="300" value="{{ t.meet_at if t else '' }}" placeholder="School parking lot"></label>
+{% endmacro %}
+{% macro car_fields(t, c) %}
+<div class="comp-two">
+  <label class="send-to">Seats for riders <input type="number" name="seats" min="1" max="{{ max_seats }}" inputmode="numeric" required value="{{ c.seats if c else '' }}"></label>
+  <label class="send-to">Leaves at <input type="time" name="leaves_at" value="{{ c.leaves_at if c else t.departs }}"></label>
+</div>
+<label class="send-to">Pickup spot <input type="text" name="pickup" maxlength="300" value="{{ c.pickup if c else t.meet_at }}"></label>
+<label class="send-to">Room for gear <input type="text" name="gear" maxlength="200" value="{{ c.gear if c else '' }}" placeholder="Trunk is free"></label>
+<label class="send-to">Notes <input type="text" name="notes" maxlength="1000" value="{{ c.notes if c else '' }}"></label>
+{% endmacro %}
+{% macro names(people) %}{% for p in people %}<li>{{ p.name }}{% if p.subteam %} <span class="muted">{{ p.subteam }}</span>{% endif %}{% if p.not_coming %} <span class="badge not_coming">Not coming</span>{% endif %}</li>{% endfor %}{% endmacro %}
+{% macro trip_card(t) %}
+{% set live = not t.past %}
+<section class="card comp-trip" id="trip-{{ t.id }}">
+  <div class="comp-row">
+    <div><h2>{{ t.label }}{% if t.leadership %} <span class="badge">Leadership only</span>{% endif %}</h2>
+      <div><strong>{{ t.direction_label }}</strong> · {% if t.departs %}leaves at {{ t.departs|clock }}{% else %}leaving time not set yet{% endif %}</div>
+      {% if t.inside and t.meet_at %}<div class="muted">Meet at {{ t.meet_at }}</div>{% endif %}</div>
+    {% if trip_edit %}<div class="comp-end">{% if t.cars %}<a class="comp-link" href="{{ url_for('comp.trip_print', trip_id=t.id) }}">Print</a>{% endif %}{% if live %}<button type="button" class="comp-text" data-open="edit-trip-{{ t.id }}">Edit</button>{% endif %}</div>{% endif %}
+  </div>
+
+  {% if live %}
+  <div class="comp-mine">
+    <div>
+    {%- if t.me == 'driving' %}You're driving{% elif t.me == 'seat' %}✓ You have a seat with <strong>{{ t.my_car.driver }}</strong>
+    {%- elif t.me == 'own' %}✓ You have your own ride{% elif t.me_not_coming %}You said you're not coming this day
+    {%- elif t.me == 'lost' %}You lost your seat. Pick another car{% elif t.me == 'needs' %}You don't have a ride yet
+    {%- elif me_drives %}You can offer a car or take a seat{% else %}You're not part of this day{% endif -%}
+    </div>
+    <div class="comp-buttons">
+    {% if t.me in ('seat', 'own', 'lost') %}
+      <form method="post" action="{{ url_for('comp.ride', trip_id=t.id) }}"><button class="ghost" type="submit">{{ {'seat': 'Leave seat', 'own': 'I need a ride', 'lost': "Dismiss"}[t.me] }}</button></form>
+    {% endif %}
+    {% if t.me in ('seat', 'lost', 'needs') and not t.me_not_coming %}
+      <form method="post" action="{{ url_for('comp.ride', trip_id=t.id) }}"><input type="hidden" name="own" value="1"><button class="ghost" type="submit">I have my own ride</button></form>
+    {% endif %}
+    {% if drivers and (trip_edit or (me_drives and t.me not in ('driving', 'seat'))) %}
+      <button type="button" class="tile primary" data-open="new-car-{{ t.id }}">+ {{ 'Offer a car' if me_drives else 'Add a car' }}</button>
+    {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="comp-cars">
+  {% for c in t.cars %}
+    <article class="ev comp-car">
+      <div class="comp-row"><h3>{{ c.driver }}</h3>
+        <span class="kind">{% if c.open %}{{ c.open }} of {{ c.seats }} open{% else %}Full · {{ c.seats }}{% endif %}</span></div>
+      {% if c.problem %}<div class="comp-warn">⚠ {{ c.driver }} {{ c.problem }}</div>{% endif %}
+      <div>{% if c.leaves_at %}Leaves at {{ c.leaves_at|clock }}{% else %}Leaving time not set yet{% endif %}</div>
+      {% if t.inside %}
+        {% if c.pickup %}<div>Pickup: {{ c.pickup }}</div>{% endif %}
+        {% if c.notes %}<div class="muted">{{ c.notes }}</div>{% endif %}
+      {% else %}<div class="muted">You'll see the pickup spot once you have a seat.</div>{% endif %}
+      {% if c.gear %}<div class="muted">Gear: {{ c.gear }}</div>{% endif %}
+      {% if t.inside %}<ul class="comp-riders">{{ names(c.riders) }}</ul>{% if not c.riders %}<div class="muted">No riders yet.</div>{% endif %}{% endif %}
+      {% if live %}
+      <div class="comp-buttons">
+        {% if c.open and not c.problem and t.me in ('needs', 'lost', 'own', 'seat', None) and not t.me_not_coming and (not t.my_car or t.my_car.id != c.id) %}
+        <form method="post" action="{{ url_for('comp.ride', trip_id=t.id) }}"><input type="hidden" name="car_id" value="{{ c.id }}"><button type="submit">{{ 'Switch to this car' if t.me == 'seat' else 'Take a seat' }}</button></form>
+        {% endif %}
+        {% if c.can_edit %}<button type="button" class="comp-text" data-open="edit-car-{{ c.id }}">Edit car</button>{% if not trip_edit %}<a class="comp-link" href="{{ url_for('comp.trip_print', trip_id=t.id) }}">Print list</a>{% endif %}{% endif %}
+      </div>
+      {% endif %}
+    </article>
+  {% else %}
+    <p class="muted">No cars {{ 'were offered' if t.past else 'yet' }}.{% if live and me_drives %} Use <strong>+ Offer a car</strong> to add yours.{% endif %}</p>
+  {% endfor %}
+  </div>
+
+  {% if trip_edit and live %}
+  <details class="comp-more"><summary>Needs a ride ({{ t.needs|length }})</summary>
+    {% if t.needs %}<ul class="comp-people">{{ names(t.needs) }}</ul>{% else %}<p class="muted">Everyone who's coming has a ride.</p>{% endif %}</details>
+  {% if t.own %}<details class="comp-more"><summary>Own ride ({{ t.own|length }})</summary><ul class="comp-people">{{ names(t.own) }}</ul></details>{% endif %}
+  <form class="comp-assign" method="post" action="{{ url_for('comp.ride_assign', trip_id=t.id) }}">
+    <label>Move <select name="member_id" required><option value="">Pick someone…</option>
+      {% if t.needs %}<optgroup label="Needs a ride">{% for p in t.needs %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}
+      {% for c in t.cars if c.riders %}<optgroup label="With {{ c.driver }}">{% for p in c.riders %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endfor %}
+      {% if t.own %}<optgroup label="Own ride">{% for p in t.own %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}</select></label>
+    <label>To <select name="to" required><option value="">Pick a car…</option>
+      {% for c in t.cars if c.open and not c.problem %}<option value="{{ c.id }}">{{ c.driver }} ({{ c.open }} open)</option>{% endfor %}
+      <option value="own">Their own ride</option><option value="none">No ride</option></select></label>
+    <button type="submit">Move</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if live %}
+{% if trip_edit %}
+<dialog id="edit-trip-{{ t.id }}" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.trip_edit', trip_id=t.id) }}"><h2>Edit trip</h2>{{ trip_fields(t) }}
+    <div class="btns"><button type="button" class="ghost" data-close>Close</button><button type="submit">Save</button></div></form>
+  <form method="post" action="{{ url_for('comp.trip_delete', trip_id=t.id) }}" data-confirm="Delete this trip, with its cars and everyone's seats?"><button class="comp-remove" type="submit">Delete trip</button></form>
+</dialog>
+{% endif %}
+{% if drivers and (trip_edit or me_drives) %}
+<dialog id="new-car-{{ t.id }}" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.car_add', trip_id=t.id) }}"><h2>{{ 'Offer a car' if me_drives else 'Add a car' }}</h2>
+    {% if trip_edit %}<label class="send-to">Driver <select name="driver_id" required><option value="">Pick an adult mentor…</option>{% for p in drivers %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label>{% endif %}
+    {{ car_fields(t, None) }}
+    <div class="btns"><button type="button" class="ghost" data-close>Close</button><button type="submit">Add car</button></div></form>
+</dialog>
+{% endif %}
+{% for c in t.cars if c.can_edit %}
+<dialog id="edit-car-{{ c.id }}" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.car_edit', car_id=c.id) }}" data-riders="{{ c.riders|length }}"><h2>{{ c.driver }}'s car</h2>{{ car_fields(t, c) }}
+    <div class="btns"><button type="button" class="ghost" data-close>Close</button><button type="submit">Save</button></div></form>
+  <form method="post" action="{{ url_for('comp.car_delete', car_id=c.id) }}" data-confirm="Cancel this car? {{ c.riders|length }} rider{{ '' if c.riders|length == 1 else 's' }} will need another one."><button class="comp-remove" type="submit">Cancel car</button></form>
+</dialog>
+{% endfor %}
+{% endif %}
+{% endmacro %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.detail', comp_id=comp.id) }}">&larr; Back to {{ comp.name }}</a>
+<div class="dash-top">
+  <h1 class="hello">Carpool</h1>
+  {% if trip_edit and trip_days %}<button type="button" class="tile primary" data-open="new-trip">+ New trip</button>{% endif %}
+</div>
+{% if trip_edit and not drivers %}<div class="flash">Nobody can drive yet. Adult mentors can: add them on the <a href="{{ url_for('members') }}">Roster</a> with the mentor role.</div>{% endif %}
+{% include "comp/_attention.html" %}
+{% set live = trips|rejectattr('past')|list %}
+{% for t in live %}{{ trip_card(t) }}{% else %}
+<div class="card"><p class="muted">No carpool trips {{ 'coming up' if trips else 'yet' }}.{% if trip_edit and trip_days %} Use <strong>+ New trip</strong> to add one.{% endif %}</p></div>
+{% endfor %}
+{% if trips|length > live|length %}
+<details class="comp-more"><summary>Show finished trips</summary>{% for t in trips if t.past %}{{ trip_card(t) }}{% endfor %}</details>
+{% endif %}
+{% if trip_edit and trip_days %}
+<dialog id="new-trip" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.trip_add', comp_id=comp.id) }}"><h2>New trip</h2>{{ trip_fields(None) }}
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add trip</button></div></form>
+</dialog>
+{% endif %}
+{% endblock %}

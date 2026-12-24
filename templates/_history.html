@@ -1,0 +1,80 @@
+{% if panel %}<h2 class="section-title">Team attendance history</h2>{% else %}<h1 class="hello">Team attendance history</h1>{% endif %}
+<p class="muted">Every event so far and how each person was marked, sorted by grade and then first name.
+  Percentages are out of the events someone was marked for. A dash means the event wasn't for them.</p>
+
+<form class="hist-filters" method="get" action="{{ url_for('attendance') if panel else url_for('attendance_history_page') }}">
+  {% if panel %}<input type="hidden" name="date" value="{{ day.isoformat() }}">{% endif %}
+  <label>Subteam
+    <select name="subteam" onchange="this.form.submit()">
+      <option value="">Whole team</option>
+      {% for s in subteams %}<option value="{{ s }}" {% if s == subteam %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select></label>
+  <label>Events
+    <select name="events" onchange="this.form.submit()">
+      {% for key, label in event_filters.items() %}<option value="{{ key }}" {% if key == which %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  <label>Find
+    <input type="search" id="hist-find" placeholder="Name…" oninput="findPerson(this.value)"></label>
+  <noscript><button type="submit">Show</button></noscript>
+  <div class="legend">
+    {% for s, label in history_labels.items() %}<span class="badge {{ s }}">{{ label }}</span>{% endfor %}
+  </div>
+</form>
+
+{% if not history_events %}
+<div class="card"><p class="muted" style="margin:0">No events have happened yet. Once events take place and attendance is marked, they show up here.</p></div>
+{% endif %}
+
+<div class="hist-wrap">
+  <table class="hist">
+    <thead>
+      <tr>
+        <th class="c-grade">Grade</th>
+        <th class="c-year">Year</th>
+        <th class="c-name">Name</th>
+        <th>Status</th>
+        <th>Subteam(s)</th>
+        {% for e in history_events %}
+        <th class="c-ev" title="{{ e.title }} · {{ e|when }}"><a href="{{ url_for('event_detail', event_id=e.id) }}">{{ e.starts_at[5:7]|int }}/{{ e.starts_at[8:10]|int }}</a>
+          <span class="ev-kind">{{ 'Leadership' if e.audience == 'leadership' else e.title }}</span></th>
+        {% endfor %}
+        {% for key, label, _ in history_stats %}
+        <th class="c-num" title="Events counted toward {{ label|lower }}"># </th>
+        <th class="c-pct">{{ label }}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in history_rows %}
+      {% set m = r.member %}
+      <tr data-name="{{ m.name|lower }}">
+        <td class="c-grade">{{ m.grade or '' }}</td>
+        <td class="c-year">{{ m.year or '' }}</td>
+        <td class="c-name" title="{{ m.email }}"><strong>{{ m.name }}</strong></td>
+        <td>{% set st = standing(m) %}{% if st %}<span class="pill st-{{ st|lower|replace(' ', '-') }}">{{ st }}</span>{% endif %}</td>
+        <td class="nowrap">{% for t in split_teams(m.subteam) %}<span class="pill team">{{ t }}</span>{% endfor %}</td>
+        {% for c in r.cells %}
+        <td class="c-ev">{% if c is none %}<span class="na" title="Not for them">–</span>{% elif c %}<span class="badge {{ c }}">{{ history_labels[c] }}</span>{% endif %}</td>
+        {% endfor %}
+        {% for key, label, _ in history_stats %}
+        {% set s = r.stats[key] %}
+        <td class="c-num">{{ s.count if r.marked else '' }}</td>
+        <td class="c-pct"{% if s.percent is not none %} style="background: hsl({{ (s.percent * 1.2)|round|int }}, 70%, 82%); color: #14213d"{% endif %}>{{ '%.1f'|format(s.percent) ~ '%' if s.percent is not none else '' }}</td>
+        {% endfor %}
+      </tr>
+      {% else %}
+      <tr><td colspan="{{ 5 + history_events|length + history_stats|length * 2 }}" class="muted">Nobody here.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted">{{ history_rows|length }} people · {{ history_events|length }} events</p>
+
+<script>
+function findPerson(q) {
+  q = q.trim().toLowerCase();
+  document.querySelectorAll(".hist tbody tr[data-name]").forEach(tr => {
+    tr.hidden = q && !tr.dataset.name.includes(q);
+  });
+}
+</script>

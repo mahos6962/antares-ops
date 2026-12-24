@@ -1,0 +1,93 @@
+// Comp pages only.
+(function () {
+  var title = document.querySelector('.comp h1, .comp h2');
+  document.title = 'Antares 6962 – ' + (title ? title.textContent.trim() : 'Comp');
+
+  document.querySelectorAll('[data-open]').forEach(function (b) {
+    b.addEventListener('click', function () { document.getElementById(b.dataset.open).showModal(); });
+  });
+  document.querySelectorAll('[data-close]').forEach(function (b) {
+    b.addEventListener('click', function () { b.closest('dialog').close(); });
+  });
+  document.querySelectorAll('form[data-confirm]').forEach(function (f) {
+    f.addEventListener('submit', function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+  });
+  // Carpool: picking a day fills in its date and leaving time.
+  document.querySelectorAll('[data-trip-day]').forEach(function (s) {
+    s.addEventListener('change', function () {
+      var day = s.selectedOptions[0].dataset, form = s.closest('form');
+      form.querySelector('[name=date]').value = day.date;
+      form.querySelector('[name=departs]').value = day.departs;
+    });
+  });
+  document.querySelectorAll('form[data-riders]').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      var lost = f.dataset.riders - f.querySelector('[name=seats]').value;
+      if (lost > 0 && !confirm('That\'s fewer seats than riders. The last ' + lost + ' to join will lose their seat. Save anyway?')) e.preventDefault();
+    });
+  });
+  // Rooms: search the names, and don't pick more people than fit.
+  document.querySelectorAll('form[data-pick]').forEach(function (f) {
+    var chips = [].slice.call(f.querySelectorAll('.chip')), max = +f.dataset.pick;
+    f.querySelector('[data-find]').addEventListener('input', function (e) {
+      var q = e.target.value.trim().toLowerCase();
+      chips.forEach(function (c) { c.hidden = !c.firstChild.checked && c.textContent.toLowerCase().indexOf(q) < 0; });
+    });
+    f.addEventListener('change', function () {
+      var n = f.querySelectorAll('[name=people]:checked').length;
+      f.querySelector('[data-left]').textContent = n ? n + ' of ' + max + ' picked.' : 'Pick up to ' + max + '.';
+      chips.forEach(function (c) { c.firstChild.disabled = n >= max && !c.firstChild.checked; });
+    });
+    f.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-find]')) e.preventDefault(); });
+  });
+  var print = document.getElementById('print');
+  if (print) print.addEventListener('click', function () { window.print(); });
+  // Days on the competition form. Dates and times carry down to days that are still blank, so a usual
+  // weekend only needs its first date and one set of match times.
+  function nextDay(iso) {
+    var d = new Date(iso + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+  }
+  var days = document.getElementById('comp-days');
+  if (days) {
+    var usual = JSON.parse(days.dataset.audience);  // who each type of day is usually for
+    document.getElementById('add-day').addEventListener('click', function () {
+      var rows = days.querySelectorAll('.comp-dayrow'), last = rows[rows.length - 1], row = last.cloneNode(true);
+      row.querySelectorAll('input').forEach(function (i) { i.value = last.querySelector('[name=' + i.name + ']').value; });
+      row.querySelector('[name=event_id]').value = '';
+      var date = row.querySelector('[name=date]');
+      if (date.value) date.value = nextDay(date.value);
+      row.querySelector('[name=type]').value = 'match';
+      row.querySelector('[name=audience]').value = usual.match;
+      days.appendChild(row);
+      date.focus();
+    });
+    days.addEventListener('change', function (e) {
+      var name = e.target.name, rows = [].slice.call(days.querySelectorAll('.comp-dayrow'));
+      var at = rows.indexOf(e.target.closest('.comp-dayrow')), type = rows[at].querySelector('[name=type]').value;
+      if (name === 'type') rows[at].querySelector('[name=audience]').value = usual[type];  // still changeable
+      if (!e.target.value || name === 'type' || name === 'audience') return;
+      for (var i = at + 1, last = e.target.value; i < rows.length; i++) {
+        var field = rows[i].querySelector('[name=' + name + ']');
+        if (name === 'date') {
+          if (field.value) break;
+          last = field.value = nextDay(last);
+        } else if (!field.value && rows[i].querySelector('[name=type]').value === type) field.value = last;
+      }
+    });
+    days.addEventListener('click', function (e) {
+      if (!e.target.matches('[data-remove-day]')) return;
+      var row = e.target.closest('.comp-dayrow');
+      if (row.querySelector('[name=event_id]').value &&
+          !confirm("Remove this day? When you save, its event and everyone's plans for it are deleted.")) return;
+      row.remove();
+    });
+    document.getElementById('comp-form').addEventListener('submit', function (e) {
+      e.target.querySelector('[type=submit]').disabled = true;  // no double saves
+    });
+    window.addEventListener('pageshow', function () { document.querySelector('#comp-form [type=submit]').disabled = false; });
+  }
+  var pick = document.querySelector('#comp-switch select');
+  if (pick) pick.addEventListener('change', function () { location.href = pick.dataset.base + '/' + pick.value; });
+})();

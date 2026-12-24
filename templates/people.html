@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% macro person_row(m, show_team=False) %}
+    <tr class="person" data-search="{{ (m.name ~ ' ' ~ m.subteam ~ ' ' ~ (m|roles|join(' ')) ~ (' subteam lead' if 'lead' in roles_of(m) else '') ~ ' ' ~ m.email)|lower }}">
+      <td><strong>{{ m.name }}</strong>{% for r in m|roles %} <span class="badge leadership">{{ role_label(m, r) }}</span>{% endfor %}</td>
+      {% if show_team %}<td>{% for t in split_teams(m.subteam) %}<span class="kind">{{ t }}</span> {% endfor %}</td>{% endif %}
+      <td class="muted">{{ m.email }}</td>
+    </tr>
+{% endmacro %}
+{% block content %}
+<h1 class="hello">The <span>team</span></h1>
+<p><input type="text" id="find" placeholder="Search {{ people|length }} people by name, subteam or role…" oninput="filterPeople(this.value)" style="max-width: 460px"></p>
+
+{# While searching, one flat list so each person shows up once. #}
+<section class="card" id="results" hidden>
+  <h2 class="section-title">Results <span class="muted" id="result-count"></span></h2>
+  <table>
+    {% for m in people %}{{ person_row(m, True) }}{% endfor %}
+  </table>
+  <p class="muted" id="no-results" hidden>Nobody matches that.</p>
+</section>
+
+<div id="groups">
+{% for team, members in by_team.items() %}
+<section class="card team">
+  <h2 class="section-title">{{ team }} <span class="muted">({{ members|length }})</span></h2>
+  <table>
+    {% for m in members %}{{ person_row(m) }}{% endfor %}
+  </table>
+</section>
+{% endfor %}
+</div>
+
+<script>
+function filterPeople(q) {
+  q = q.trim().toLowerCase();
+  var results = document.getElementById('results');
+  document.getElementById('groups').hidden = !!q;
+  results.hidden = !q;
+  if (!q) return;
+  var shown = 0;
+  results.querySelectorAll('tr.person').forEach(function (tr) {
+    var hit = tr.dataset.search.indexOf(q) !== -1;
+    tr.style.display = hit ? '' : 'none';
+    if (hit) shown++;
+  });
+  document.getElementById('result-count').textContent = '(' + shown + ')';
+  document.getElementById('no-results').hidden = shown > 0;
+}
+</script>
+{% endblock %}

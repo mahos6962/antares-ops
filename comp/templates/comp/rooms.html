@@ -1,0 +1,71 @@
+{% extends "comp/_page.html" %}
+{% macro person(p) %}{{ p.name }}{% if p.adult %} <span class="badge">Adult</span>{% elif p.subteam %} <span class="muted">{{ p.subteam }}</span>{% endif %}{% if p.not_coming %} <span class="badge not_coming">Not coming</span>{% endif %}{% endmacro %}
+{% macro fields(r) %}
+<label class="send-to">Room name or number <input type="text" name="name" maxlength="60" required value="{{ r.name if r else '' }}" placeholder="214"></label>
+<label class="send-to">How many people fit <input type="number" name="capacity" min="1" max="{{ max_people }}" inputmode="numeric" required value="{{ r.capacity if r else 4 }}"></label>
+<label class="send-to">Notes <input type="text" name="notes" maxlength="500" value="{{ r.notes if r else '' }}" placeholder="Two queen beds, 2nd floor"></label>
+{% endmacro %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.detail', comp_id=comp.id) }}">&larr; Back to {{ comp.name }}</a>
+<div class="dash-top"><h1 class="hello">Rooms</h1>
+  <button type="button" class="tile primary" data-open="new-room">+ New room</button></div>
+<p class="muted">Only captains can see this page. {{ waiting|length }} {{ 'person has' if waiting|length == 1 else 'people have' }} no room yet, and {{ beds_open }} spot{{ ' is' if beds_open == 1 else 's are' }} open.</p>
+
+{% if rooms %}
+<div class="comp-cars">
+  {% for r in rooms %}
+  <article class="ev comp-car" id="room-{{ r.id }}">
+    <div class="comp-row"><h3>{{ r.name }}</h3><span class="kind">{% if r.open > 0 %}{{ r.open }} of {{ r.capacity }} open{% else %}Full · {{ r.capacity }}{% endif %}</span></div>
+    {% if r.mixed %}<div class="comp-warn">⚠ Adults and students are in this room together</div>{% endif %}
+    {% if r.notes %}<div class="muted">{{ r.notes }}</div>{% endif %}
+    {% for p in r.people %}
+    <div class="comp-row"><div>{{ person(p) }}</div>
+      <form method="post" action="{{ url_for('comp.room_place', comp_id=comp.id) }}"><input type="hidden" name="people" value="{{ p.id }}"><input type="hidden" name="to" value="none"><button class="comp-remove" type="submit" aria-label="Take {{ p.name }} out of {{ r.name }}">Remove</button></form></div>
+    {% else %}<div class="muted">Nobody yet.</div>{% endfor %}
+    <div class="comp-buttons">{% if r.open > 0 and waiting %}<button type="button" data-open="fill-{{ r.id }}">Add people</button>{% endif %}
+      <button type="button" class="comp-text" data-open="edit-room-{{ r.id }}">Edit room</button></div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><p class="muted">No rooms yet. Use <strong>+ New room</strong> to add one.</p></div>
+{% endif %}
+
+<section class="card">
+  <details class="comp-more"{% if waiting|length <= 12 %} open{% endif %}><summary>No room yet ({{ waiting|length }})</summary>
+    {% if waiting %}<ul class="comp-people">{% for p in waiting %}<li>{{ person(p) }}</li>{% endfor %}</ul>{% else %}<p class="muted">Everyone who's coming has a place to stay.</p>{% endif %}</details>
+  {% if elsewhere %}<details class="comp-more"><summary>Staying elsewhere ({{ elsewhere|length }})</summary><ul class="comp-people">{% for p in elsewhere %}<li>{{ person(p) }}</li>{% endfor %}</ul></details>{% endif %}
+  <form class="comp-assign" method="post" action="{{ url_for('comp.room_place', comp_id=comp.id) }}">
+    <label>Move <select name="people" required><option value="">Pick someone…</option>
+      {% for label, group in [('No room yet', waiting)] %}{% if group %}<optgroup label="{{ label }}">{% for p in group %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}
+      {% for r in rooms if r.people %}<optgroup label="{{ r.name }}">{% for p in r.people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endfor %}
+      {% if elsewhere %}<optgroup label="Staying elsewhere">{% for p in elsewhere %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}</select></label>
+    <label>To <select name="to" required><option value="">Pick a room…</option>
+      {% for r in rooms if r.open > 0 %}<option value="{{ r.id }}">{{ r.name }} ({{ r.open }} open)</option>{% endfor %}
+      <option value="elsewhere">Staying elsewhere</option><option value="none">No room yet</option></select></label>
+    <button type="submit">Move</button>
+  </form>
+</section>
+
+<dialog id="new-room" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.room_add', comp_id=comp.id) }}"><h2>New room</h2>{{ fields(None) }}
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add room</button></div></form>
+</dialog>
+{% for r in rooms %}
+<dialog id="edit-room-{{ r.id }}" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.room_edit', room_id=r.id) }}"><h2>Edit room</h2>{{ fields(r) }}
+    <div class="btns"><button type="button" class="ghost" data-close>Close</button><button type="submit">Save</button></div></form>
+  <form method="post" action="{{ url_for('comp.room_delete', room_id=r.id) }}" data-confirm="Delete room {{ r.name }}? {{ r.people|length }} {{ 'person' if r.people|length == 1 else 'people' }} will have no room."><button class="comp-remove" type="submit">Delete room</button></form>
+</dialog>
+{% if r.open > 0 and waiting %}
+<dialog id="fill-{{ r.id }}" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.room_place', comp_id=comp.id) }}" data-pick="{{ r.open }}"><h2>Add people to {{ r.name }}</h2>
+    <input type="hidden" name="to" value="{{ r.id }}">
+    <p class="muted" data-left aria-live="polite">Pick up to {{ r.open }}.</p>
+    <input type="text" data-find placeholder="Search by name…" aria-label="Search names">
+    <div class="comp-pick">{% for p in waiting %}<label class="chip"><input type="checkbox" name="people" value="{{ p.id }}"> {{ p.name }}{% if p.adult %} (adult){% endif %}</label>{% endfor %}</div>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add</button></div></form>
+</dialog>
+{% endif %}
+{% endfor %}
+{% endblock %}

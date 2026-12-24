@@ -1,0 +1,107 @@
+# Architecture
+
+The dashboard is one Flask app that renders HTML on the server, stores data in SQLite, and runs under gunicorn in a single Docker container. There is no frontend build step.
+
+```
+Browser ------- HTML pages, session cookie --+
+                                             +--> gunicorn (2 workers) --> app.py --> SQLite (/data/attendance.db)
+Script / MCP -- /api/*, bearer token --------+                               |
+                                                                             +--> Google sign-in, SMTP (optional)
+```
+
+## Files
+
+| Path | Contents |
+| --- | --- |
+| `app.py` | The whole backend: schema, migrations, sign-in, business logic, page routes, API |
+| `env.py` | Every environment variable the app reads, with defaults. Add new settings here and in `docker-compose.yml`. |
+| `docker-compose.yml`, `.env.example` | Compose setup and a settings template |
+| `templates/` | Jinja pages. Names starting with `_` are shared pieces. |
+| `static/` | Logo, the `constellation.png` background shape, and `fonts/` (Josefin Sans for titles, Libre Franklin for text, with their licences) |
+| `data/roster.csv` | Starting roster: name, email, standing, subteams, grade, year |
+| `scripts/redeploy.sh` | Builds the image and replaces the container if the code or `.env` changed |
+| `Dockerfile` | Python 3.12 image, non-root user, health check on `/healthz` |
+| `backups/` | Manual database copies, not included in the image |
+
+## Database
+
+The schema is the `SCHEMA` string in `app.py`.
+
+| Table | One row per | Main columns |
+| --- | --- | --- |
+| `members` | person | `name`, `email` (unique), `subteam`, `roles`, `grade`, `year`, `announcements_seen_id` |
+| `events` | event | `title`, `kind`, `starts_at`, `ends_at`, `location`, `description`, `audience`, `series_id` |
+| `rsvps` | person per event | `response`, `reason`, `comment`, `arrival`, `updated_at`, `excuse_id` |
+| `attendance` | person per event | `status`, `reason`, `comment`, `verified_by`, `updated_at` |
+| `recurring_excuses` | standing excuse | `member_id`, `weekdays` (0 = Monday), `starts_on`, `ends_on`, `reason`, `comment`, `created_by`, `created_at` |
+| `announcements` | post | `body`, `author_id`, `created_at`, `audience` (empty = everyone, otherwise a subteam) |
+| `tasks` | important task | `title`, `details`, `due_on`, `created_by`, `created_at`, `done_at` (empty until everyone is done), `done_by` (whoever finished last) |
+| `task_done` | point person who has done their part | `task_id`, `member_id`, `done_at` |
+| `task_people` | individual point person per task | `task_id`, `member_id` |
+| `task_groups` | group that is point for a task | `task_id`, `group_key` (`leadership`, `mentors` or a subteam). Members are looked up live. |
+| `api_tokens` | API token | `member_id`, `token_hash`, `label`, `created_at`, `last_used_at` |
+| `removed_members` | removed email | `email`, so the roster import doesn't add them back |
+
+Things to know:
+
+- **`rsvps` is the plan and `attendance` is the result.** Everyone is assumed to be coming, so no `rsvps` row means "coming". Saying "not coming" also creates an `absent` attendance row.
+- **Attendance statuses** are `present`, `late`, `absent`, `late_unexcused` and `absent_unexcused`. Plain `late` and `absent` count as excused.
+- **`subteam` and `roles` are comma-separated lists** in one text column. Use `split_teams()` and `roles_of()` to read them.
+- **Events in a weekly series** are separate rows that share a `series_id`.
+- **Event times** are local ISO 8601 text in the team's time zone (`TEAM_TZ`), with no offset.
+- **Deleting a member or event** also deletes its RSVPs and attendance.
+
+### Startup
+
+`init_db()` runs once when gunicorn loads the app. It migrates older databases, creates missing tables, and adds anyone in `roster.csv` who isn't a member yet. For existing members it only fills in a missing grade or year, so changes made on the Roster page are kept. Edit people there, not in the CSV.
+
+To add a column, update both `SCHEMA` and `migrate()`.
+
+## Backend
+
+`app.py` is divided by comment banners, in roughly this order: constants and schema, database, email, auth, sign-in, shared logic, pages, captain tools, JSON API.
+
+Pages and API endpoints call the same shared functions, such as `set_rsvp()`, `mark_attendance()` and `create_announcement()`. Put new rules there so both stay consistent.
+
+### Sign-in
+
+- **Browser:** Google sign-in, matched to a roster email, then a signed session cookie. If Google isn't configured, the app falls back to email-only sign-in with no verification.
+- **API:** `Authorization: Bearer <token>`. People create tokens on the API page, and only a SHA-256 hash is stored.
+
+### Roles
+
+A person can have several roles. No roles means a regular member.
+
+| Role | Can do |
+| --- | --- |
+| `captain` | Manage events, members and recurring excuses; mark anyone except mentors; preview the app as someone else |
+| `lead` | Take attendance for their subteams, except at leadership meetings; receive their excuse emails; everything `leadership` can do |
+| `leadership` | See leadership-only events, view the Roster, post announcements, create tasks |
+| `mentor` | Check themselves in, create tasks |
+| `strategy`, `drive` | No extra permissions; Drive Team is listed separately on event pages |
+
+`@require_role(...)` protects pages. API endpoints use `@api_auth` plus checks inside the function. `can_see()` and `can_mark()` decide access to a particular event or person.
+
+### API
+
+`GET /api/openapi.json` describes every endpoint and needs no token. The API covers the current user, events, RSVPs, attendance and its history, announcements, tasks, people and recurring excuses. Creating events and editing the roster are only available in the web pages. Errors are JSON: `{"error": {"status": 400, "message": "..."}}`.
+
+## Frontend
+
+Every page extends `templates/base.html`, which holds the layout, navigation, all shared CSS and the theme variables (navy and yellow, dark only). JavaScript is small and inline, for things like search filters, opening forms and saving roster edits.
+
+| Page | Template | Who sees it |
+| --- | --- | --- |
+| `/` | `dashboard.html` | Everyone |
+| `/announcements` | `announcements.html` | Everyone |
+| `/tasks/completed` | `tasks_completed.html` | Everyone (finished tasks they were part of; captains see all) |
+| `/events/<id>` | `event.html` | Everyone who can see the event |
+| `/events/new`, `/events/<id>/edit` | `event_form.html` | Captains |
+| `/attendance` | `attendance.html` | Captains and leads |
+| `/attendance/history` | `history.html` | Captains and leads |
+| `/roster` | `members.html` | Captains, leadership and leads; only captains can edit |
+| `/people` | `people.html` | Members without a leadership role |
+| `/api-access` | `api_access.html` | Everyone |
+| `/login` | `login.html` | Signed-out visitors |
+
+On wide screens, announcements appear beside the dashboard and history beside attendance. The dashboard also shows important tasks to their point people (on narrow screens, above the events). Captains and leads get a panel for taking today's attendance from 1500px, which replaces the Attendance tab at that size. On narrow screens they are separate tabs. The layouts share the `_announcements.html`, `_history.html` and `_take.html` pieces.

@@ -1,0 +1,76 @@
+{# Late / Not coming control. Everyone is coming by default; this records the exceptions.
+   Late asks for an arrival time, Not coming for a reason. Each opens its own small form,
+   so pressing Enter saves the one being filled in. #}
+{% macro rsvp_control(event, response, reason, comment, arrival, next) %}
+{% set action = url_for('rsvp', event_id=event.id) %}
+<div class="rsvp">
+  <div class="rsvp-row">
+    <span class="rsvp-state {{ response or 'coming' }}">
+      {%- if response == 'late' %}Late · {{ arrival|clock }}
+      {%- elif response == 'not_coming' %}Not coming
+      {%- else %}✓ Coming{% endif -%}
+    </span>
+    <div class="seg" role="group" aria-label="Change your plan">
+      <button type="button" class="late {{ 'on' if response == 'late' }}" onclick="rsvpOpen(this, 'late')">Late</button>
+      <button type="button" class="not {{ 'on' if response == 'not_coming' }}" onclick="rsvpOpen(this, 'not')">Not coming</button>
+    </div>
+  </div>
+
+  <form method="post" action="{{ action }}" class="why why-late">
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="hidden" name="response" value="late">
+    <label class="arrive">What time will you get there?
+      <input type="time" name="arrival" value="{{ arrival or event.starts_at[11:16] }}" required></label>
+    <input type="text" name="comment" value="{{ comment if response == 'late' else '' }}" maxlength="1000" placeholder="Comment (optional)">
+    <button type="submit">Save</button>
+  </form>
+
+  <form method="post" action="{{ action }}" class="why why-not">
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="hidden" name="response" value="not_coming">
+    <select name="reason" aria-label="Reason" required>
+      <option value="">Why not?</option>
+      {% for r in reasons %}<option {% if reason == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+    <input type="text" name="comment" value="{{ comment if response == 'not_coming' else '' }}" maxlength="1000" placeholder="Comment (needed for Other)">
+    <button type="submit">Save</button>
+  </form>
+
+  {% if response %}
+  <form method="post" action="{{ action }}" class="undo">
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="hidden" name="response" value="coming">
+    <button type="submit">{{ "I'll be on time after all" if response == 'late' else "I'm coming after all" }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{# One important task. next: where to go after its buttons are pressed (blank = the dashboard). #}
+{% macro task_card(t, next='') %}
+{% set mine = t.members|selectattr('id', 'equalto', me.id)|first %}
+{% set total = t.members|length %}
+<article class="ann-card task">
+  <div class="task-head">
+    <strong>{{ t.title }}</strong>
+    {% if t.done_at %}<span class="badge present">Done · {{ t.done_at[:10]|day }}</span>
+    {% elif t.due_on %}<span class="badge {{ 'absent_unexcused' if t.due_on < today.isoformat() else 'late' }}">{{ 'Overdue' if t.due_on < today.isoformat() else 'Due' }} {{ t.due_on|day }}</span>{% endif %}
+  </div>
+  {% if t.details %}<div class="ann-body">{{ t.details }}</div>{% endif %}
+  <div class="muted">From {{ t.created_by_name or 'a former member' }} · Point: {{ t.point|join(', ') or 'nobody' }}</div>
+  {% if total > 1 and not t.done_at %}
+  <details class="task-progress"><summary>{{ total - t.waiting|length }} of {{ total }} done</summary>
+    <div class="muted">Waiting on: {{ t.waiting|join(', ') }}</div>
+  </details>
+  {% endif %}
+  <div class="task-actions">
+    {% if mine and mine.done and not t.done_at %}<span class="badge present">✓ Your part is done</span>{% endif %}
+    {% if mine or (t.done_at and (captain_ui or t.created_by == me.id)) %}
+    <form method="post" action="{{ url_for('task_done', task_id=t.id) }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="done" value="{{ 0 if t.done_at or mine.done else 1 }}"><button type="submit"{% if t.done_at or mine.done %} class="ghost"{% endif %}>
+      {%- if not mine %}Reopen for everyone{% elif t.done_at or mine.done %}Undo my part{% elif total > 1 %}Mark my part done{% else %}Mark done{% endif -%}
+    </button></form>
+    {% endif %}
+    {% if captain_ui or t.created_by == me.id %}<form method="post" action="{{ url_for('task_delete', task_id=t.id) }}" onsubmit="return confirm('Delete this task for everyone?')"><input type="hidden" name="next" value="{{ next }}"><button class="del" type="submit">Delete</button></form>{% endif %}
+  </div>
+</article>
+{% endmacro %}

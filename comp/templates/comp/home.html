@@ -1,0 +1,182 @@
+{% extends "comp/_page.html" %}
+{% macro times(s) %}{{ s.starts_at[11:16]|clock }} – {{ s.ends_at[11:16]|clock }}{% endmacro %}
+{% macro stamp(iso) %}{{ iso[:10]|day }} · {{ iso[11:16]|clock }}{% endmacro %}
+{% block comp %}
+<div class="dash-top">
+  <h1 class="hello">{{ comp.name if comp else 'Competitions' }}</h1>
+  {% if comp_edit %}<a class="tile primary" href="{{ url_for('comp.new') }}">+ New competition</a>{% endif %}
+</div>
+
+{% if comps|length > 1 %}
+<form class="comp-switch" id="comp-switch">
+  <label>Competition
+    <select data-base="{{ url_for('comp.home') }}">
+      {% for label, group in [('Now', 'now'), ('Coming up', 'upcoming'), ('Past', 'past')] %}
+      {% set items = comps|selectattr('status', 'equalto', group)|list %}
+      {% if items %}<optgroup label="{{ label }}">
+        {% for c in items %}<option value="{{ c.id }}"{% if c.id == comp.id %} selected{% endif %}>{{ c.name }} · {{ dates_label(c) }}</option>{% endfor %}
+      </optgroup>{% endif %}
+      {% endfor %}
+    </select></label>
+</form>
+{% endif %}
+
+{% if not comp %}
+<div class="card"><p class="muted">No competitions yet.
+  {%- if comp_edit %} Use <strong>+ New competition</strong> to add one.{% else %} Leadership will add them here.{% endif %}</p></div>
+{% else %}
+<div class="comp-grid">
+<aside>
+  <section aria-label="My jobs">
+    <h2 class="section-title">My jobs</h2>
+    {% set left = my_shifts|rejectattr('status', 'equalto', 'past')|list %}
+    {% set rides = trips|rejectattr('past')|selectattr('my_car')|list %}
+    {% for t in rides %}
+    <article class="ann-card comp-row">
+      <div><strong>{{ 'Driving ' ~ t.my_car.riders|length ~ (' rider' if t.my_car.riders|length == 1 else ' riders') if t.me == 'driving' else 'Ride with ' ~ t.my_car.driver }}</strong>
+        <div class="muted">{{ t.label }}{% if t.my_car.leaves_at %} · {{ t.my_car.leaves_at|clock }}{% endif %}{% if t.my_car.pickup %} · {{ t.my_car.pickup }}{% endif %}</div></div>
+      <a class="comp-link" href="{{ url_for('comp.trips', comp_id=comp.id) }}#trip-{{ t.id }}">Open</a>
+    </article>
+    {% endfor %}
+    {% for s in left %}
+    <article class="ann-card comp-row">
+      <div><strong>Pit contact</strong><div class="muted">{{ s.starts_at[:10]|day }} · {{ times(s) }}</div></div>
+      {% if s.status == 'now' %}<span class="badge leadership">On now</span>{% else %}<span class="kind">Pit</span>{% endif %}
+    </article>
+    {% else %}
+    {% if not rides %}<div class="card"><p class="muted">Nothing for you right now.</p></div>{% endif %}
+    {% endfor %}
+    {% if my_shifts|length > left|length %}
+    <details class="comp-more"><summary>Show finished jobs</summary>
+      {% for s in my_shifts if s.status == 'past' %}<div class="muted">Pit contact · {{ s.starts_at[:10]|day }} · {{ times(s) }}</div>{% endfor %}
+    </details>
+    {% endif %}
+  </section>
+
+  {% include "comp/_attention.html" %}
+
+  <section id="pit" aria-label="Pit contact">
+    <div class="dash-top">
+      <h2 class="section-title">Pit contact</h2>
+      {% if comp_edit and shift_dates %}<button type="button" class="tile primary" data-open="new-shift">+ New</button>{% endif %}
+    </div>
+    <div class="card">
+      {% if comp.status != 'past' %}
+      <p class="comp-find">
+        {%- if on_now %}Something broken? Find <strong>{{ on_now|map(attribute='name')|join(' or ') }}</strong>.
+        {%- else %}Something broken? Find <strong>anyone in leadership</strong>.{% endif %}</p>
+      {% if up_next %}<p class="muted">Next: {{ up_next|map(attribute='name')|join(', ') }} · {{ stamp(up_next[0].starts_at) }}</p>{% endif %}
+      <details class="comp-more"><summary>Show leadership ({{ pit_people|length }})</summary>
+        <ul class="comp-people">{% for p in pit_people %}<li>{{ p.name }}{% if p.subteam %} <span class="muted">{{ p.subteam }}</span>{% endif %}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+      {% for s in shifts %}
+      {% if loop.first or s.starts_at[:10] != loop.previtem.starts_at[:10] %}<h3 class="comp-daybreak">{{ s.starts_at[:10]|day }}</h3>{% endif %}
+      <div class="comp-row comp-shift{{ ' past' if s.status == 'past' }}">
+        <div><strong>{{ s.name }}</strong><div class="muted">{{ times(s) }}</div></div>
+        <div class="comp-end">{% if s.status == 'now' %}<span class="badge leadership">On now</span>{% elif s.status == 'past' %}<span class="muted">Finished</span>{% endif %}
+        {% if comp_edit %}<form method="post" action="{{ url_for('comp.pit_delete', shift_id=s.id) }}" data-confirm="Remove {{ s.name }}'s pit shift?"><button class="comp-remove" type="submit" aria-label="Remove {{ s.name }}'s shift">Remove</button></form>{% endif %}</div>
+      </div>
+      {% else %}
+      <p class="muted">No pit shifts {{ 'were set' if comp.status == 'past' else 'set yet' }}.{% if comp_edit and shift_dates and comp.status != 'past' %} Use <strong>+ New</strong> to add one.{% endif %}</p>
+      {% endfor %}
+    </div>
+  </section>
+</aside>
+
+<section aria-label="Competition details">
+  <h2 class="section-title">The plan</h2>
+  {% if comp_edit and comp.days|selectattr('missing')|list %}
+  <div class="flash">
+    {% for d in comp.days if d.missing %}{{ d.date|day }} was deleted from the dashboard. {% endfor %}
+    <a href="{{ url_for('comp.edit', comp_id=comp.id) }}">Edit the days</a></div>
+  {% endif %}
+  <article class="ev comp-info">
+    <div class="top">
+      <h3>{{ dates_label(comp) }}</h3>
+      {% if comp_edit %}<div class="admin"><a href="{{ url_for('comp.edit', comp_id=comp.id) }}">Edit</a></div>{% endif %}
+    </div>
+    <div class="meta"><span>{{ comp.venue or 'Venue not set yet' }}</span>
+      <span class="kind">{{ {'now': 'On now', 'upcoming': 'Coming up', 'past': 'Finished'}[comp.status] }}</span></div>
+    <dl class="comp-facts">
+      {% if comp.address %}<dt>Address</dt><dd><a href="https://www.google.com/maps/search/?api=1&query={{ comp.address|urlencode }}" target="_blank" rel="noopener">{{ comp.address }}</a></dd>{% endif %}
+      <dt>Travel</dt><dd>{{ travel_labels[comp.travel] }}</dd>
+      {% if comp.leave_at %}<dt>Leave home</dt><dd>{{ stamp(comp.leave_at) }}</dd>{% endif %}
+      {% if comp.return_at %}<dt>Head home</dt><dd>{{ stamp(comp.return_at) }}</dd>{% endif %}
+      {% if comp.tba_event_key %}<dt>Blue Alliance</dt><dd><a href="https://www.thebluealliance.com/event/{{ comp.tba_event_key }}" target="_blank" rel="noopener">{{ comp.tba_event_key }}</a></dd>{% endif %}
+    </dl>
+    {% if comp.notes %}<div class="description">{{ comp.notes }}</div>{% endif %}
+  </article>
+
+  <div class="comp-days">
+  {% for d in comp.days %}
+  <article class="ev comp-day">
+    <div class="top">
+      <h3>{{ d.date|day }}{% if d.date == today %} <span class="badge leadership">Today</span>{% endif %}</h3>
+      {% if d.event %}<div class="admin"><a href="{{ url_for('event_detail', event_id=d.event.id) }}">Details</a></div>{% endif %}
+    </div>
+    <div class="meta">
+      <span>{{ 'Day removed' if d.missing else day_types[d.type] }}{% if d.event and d.event.ends_at %} · {{ d.event.starts_at[11:16]|clock }} – {{ d.event.ends_at[11:16]|clock }}{% elif d.event %} · {{ d.event.starts_at[11:16]|clock }}{% endif %}</span>
+    </div>
+    {% if not d.missing %}<div class="comp-who">For <strong>{{ 'leadership only' if d.audience == 'leadership' else 'everyone' }}</strong></div>{% endif %}
+    {% if d.event %}
+    <div class="muted">{% if d.departs %}{{ 'Leave the hotel' if comp.travel == 'overnight' else 'Leave' }} at {{ d.departs|clock }}{% else %}Leaving time not set yet{% endif %}</div>
+    {% endif %}
+    {% if d.event and d.date >= today %}
+    {% set plan = plans[d.event.id] %}
+    <div class="comp-plan"><span class="rsvp-state {{ plan.response if plan else 'coming' }}">
+      {%- if not plan %}✓ Coming{% elif plan.response == 'late' %}Late · {{ plan.arrival|clock }}{% else %}Not coming{% endif -%}
+      </span><a href="{{ url_for('event_detail', event_id=d.event.id) }}">Change my plan</a></div>
+    {% endif %}
+  </article>
+  {% endfor %}
+  </div>
+
+  <section class="comp-ride" id="carpool" aria-label="Carpool">
+    <div class="dash-top"><h2 class="section-title">Carpool</h2>
+      <a class="tile primary" href="{{ url_for('comp.trips', comp_id=comp.id) }}">Open carpool</a></div>
+    {% for t in trips if not t.past %}
+    <div class="card comp-row">
+      <div><strong>{{ t.label }} · {{ t.direction_label }}</strong>
+        <div class="muted">{% if t.me == 'driving' %}You're driving{% elif t.me == 'seat' %}✓ Riding with {{ t.my_car.driver }}{% elif t.me == 'own' %}✓ Own ride{% elif t.me_not_coming %}You're not coming{% elif t.me in ('needs', 'lost') %}No ride yet{% else %}{{ t.cars|length }} car{{ '' if t.cars|length == 1 else 's' }}{% endif %} · {{ t.open }} open seat{{ '' if t.open == 1 else 's' }}</div></div>
+      {% if t.me in ('needs', 'lost') and not t.me_not_coming %}
+      <div class="comp-buttons">
+        {% if t.open %}<a class="comp-link" href="{{ url_for('comp.trips', comp_id=comp.id) }}#trip-{{ t.id }}">Find a seat</a>{% endif %}
+        <form method="post" action="{{ url_for('comp.ride', trip_id=t.id) }}"><input type="hidden" name="own" value="1"><input type="hidden" name="next" value="home"><button class="ghost" type="submit">Own ride</button></form>
+      </div>{% endif %}
+    </div>
+    {% else %}
+    <div class="card"><p class="muted">No carpool trips {{ 'coming up' if trips else 'yet' }}.</p></div>
+    {% endfor %}
+  </section>
+
+  {% if rooms %}
+  <section class="comp-ride" aria-label="Rooms">
+    <div class="dash-top"><h2 class="section-title">Rooms</h2>
+      <a class="tile primary" href="{{ url_for('comp.room_list', comp_id=comp.id) }}">Open rooms</a></div>
+    <div class="card"><strong>{{ rooms.rooms|length }} room{{ '' if rooms.rooms|length == 1 else 's' }} · {{ rooms.waiting|length }} without a room yet</strong>
+      <div class="muted">Only captains can see this.</div></div>
+  </section>
+  {% endif %}
+</section>
+</div>
+
+{% if comp_edit and shift_dates %}
+<dialog id="new-shift" class="compose comp-dialog">
+  <form method="post" action="{{ url_for('comp.pit_add', comp_id=comp.id) }}">
+    <h2>New pit shift</h2>
+    <label class="send-to">Who
+      <select name="member_id" required><option value="">Pick someone in leadership…</option>
+        {% for p in pit_people %}<option value="{{ p.id }}">{{ p.name }}{% if p.subteam %} · {{ p.subteam }}{% endif %}</option>{% endfor %}</select></label>
+    <label class="send-to">Day
+      <select name="day" required>{% for d in shift_dates %}<option value="{{ d }}"{% if d == today %} selected{% endif %}>{{ d|day }}</option>{% endfor %}</select></label>
+    <div class="comp-two">
+      <label class="send-to">From <input type="time" name="start" required></label>
+      <label class="send-to">Until <input type="time" name="end" required></label>
+    </div>
+    <div class="btns"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add shift</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endif %}
+{% endblock %}

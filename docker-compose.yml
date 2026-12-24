@@ -1,0 +1,33 @@
+# Settings come from .env next to this file (copy .env.example), or replace the
+# ${...} values here. Start with: docker compose up -d --build
+services:
+  dashboard:
+    build: .
+    image: memberdashboard
+    container_name: memberdashboard
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-8000}:8000"
+    volumes:
+      - data:/data
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      # Team (blank = the defaults in env.py)
+      CAPTAIN_EMAILS: ${CAPTAIN_EMAILS:-}
+      SUBTEAMS: ${SUBTEAMS:-}
+      TEAM_TZ: ${TEAM_TZ:-}
+      # Sign-in
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      ALLOW_EMAIL_LOGIN: ${ALLOW_EMAIL_LOGIN:-}
+      # Email
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+
+volumes:
+  data:
+    name: memberdashboard-data  # the same volume scripts/redeploy.sh uses

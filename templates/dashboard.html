@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import rsvp_control with context %}
+{% block main_class %}wide dash3{{ ' has-att' if attendance_ui }}{% endblock %}
+{% block content %}
+<div class="split">
+<div class="split-main">
+<div class="dash-top">
+<h1 class="hello">Hello, <span>{{ me.name.split(' ')[0] }}</span></h1>
+{% if captain_ui %}<a class="tile primary" href="{{ url_for('event_new') }}">+ New event</a>{% endif %}
+</div>
+
+<section class="dash-events">
+  <h2 class="section-title">Events</h2>
+  <div class="ev-scroll">
+  {% for e in events %}
+  <article class="ev">
+    <div class="top">
+      <h3><a href="{{ url_for('event_detail', event_id=e.id) }}">{{ e.title }}</a>{% if e.audience == 'leadership' %} <span class="badge leadership">Leadership</span>{% endif %}</h3>
+      <div class="admin">
+        <a href="{{ url_for('event_detail', event_id=e.id) }}">Details</a>
+        {% if captain_ui %}
+        <span class="sep" aria-hidden="true"></span>
+        <a href="{{ url_for('event_edit', event_id=e.id) }}">Edit</a>
+        <span class="sep" aria-hidden="true"></span>
+        <form method="post" action="{{ url_for('event_delete', event_id=e.id) }}" data-confirm="Delete {{ e.title }} on {{ e|when }} and its attendance?" onsubmit="return confirm(this.dataset.confirm)"><button class="del" type="submit">Delete</button></form>
+        {% endif %}
+      </div>
+    </div>
+    <div class="meta">
+      <span>{{ e|when }}{% if e.location %} · {{ e.location }}{% endif %}</span>
+      <span class="kind">{{ e.kind }}</span>
+    </div>
+    {{ rsvp_control(e, e.rsvp, e.rsvp_reason, e.rsvp_comment, e.rsvp_arrival, url_for('index')) }}
+  </article>
+  {% else %}
+  <p class="muted">No upcoming events.{% if captain_ui %} Use <strong>+ New event</strong> to add one.{% endif %}</p>
+  {% endfor %}
+  </div>
+</section>
+</div>
+<aside class="split-side">
+<div class="dash-half ann-half" id="ann-panel">
+{% with panel=True %}{% include "_announcements.html" %}{% endwith %}
+</div>
+<div class="dash-half{{ ' no-tasks' if not (my_tasks or task_ui or has_completed) }}">
+{% include "_tasks.html" %}
+</div>
+</aside>
+{% if attendance_ui %}
+<aside class="dash-att">
+  <div class="att-head"><h2 class="section-title">Attendance</h2><a href="{{ url_for('attendance') }}">Other days</a></div>
+  <div class="panel-body">
+  {% with panel=True, day=today %}{% include "_take.html" %}{% endwith %}
+  </div>
+  <a class="tile primary" href="{{ url_for('attendance_history_page') }}">View history</a>
+</aside>
+{% endif %}
+</div>
+{% if new_ids and not preview %}
+<script>
+// On a computer the announcements are on screen here, so count them as read.
+if (document.getElementById("ann-panel").offsetParent !== null) {
+  fetch("{{ url_for('announcements_read') }}", {method: "POST", headers: {"X-Requested-With": "fetch"}})
+    .then(r => { if (r.ok) document.querySelectorAll(".unread-dot").forEach(el => el.remove()); });
+}
+</script>
+{% endif %}
+{% endblock %}

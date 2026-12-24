@@ -1,0 +1,116 @@
+/* Comp only. Everything is under .comp so the rest of the app can't be affected;
+   colors and fonts come from templates/base.html. Tap targets are at least 44px. */
+.comp button, .comp .tile, .comp .back-link, .comp select,
+.comp input[type=text], .comp input[type=time], .comp input[type=date], .comp input[type=datetime-local] { min-height: 44px; font-size: 1rem; }
+.comp .tile { min-width: 0; padding: .5rem 1.1rem; }
+.comp .back-link { display: inline-flex; align-items: center; }
+.comp .admin a, .comp .comp-plan a, .comp .comp-facts a, .comp .comp-actions a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.comp .hello { overflow-wrap: anywhere; min-width: 0; flex: 0 1 auto; }
+.comp .card p { margin: 0 0 .5rem; }
+.comp .card p:last-child { margin-bottom: 0; }
+
+.comp-switch { margin: 0 0 1.2rem; }
+.comp-switch label { display: flex; flex-direction: column; gap: .25rem; font-weight: 600; color: var(--blue-dark); max-width: 460px; }
+.comp-switch select { width: 100%; }
+
+/* On phones what you need right now comes first, then the plan; on a computer the plan is on the left. */
+.comp-grid > aside > section + section, .comp-grid > aside + section { margin-top: 1.6rem; }
+.comp .ev .top { flex-wrap: nowrap; }
+.comp .section-title { margin-bottom: .7rem; }
+.comp .dash-top .section-title { margin: 0; }
+.comp aside .dash-top { margin-bottom: .7rem; }
+.comp .ev .meta { margin-bottom: .3rem; }
+.comp .kind { text-transform: none; align-self: flex-start; }
+.comp-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1rem; margin: 0; align-items: center; }
+.comp-facts dt { color: var(--muted); font-size: .9rem; }
+.comp-facts dd { margin: 0; overflow-wrap: anywhere; padding: .3rem 0; }
+.comp .comp-facts dd:has(a) { padding: 0; }
+/* The details get most of the page; the days sit side by side under them when there is room. */
+.comp .comp-info h3 { font-size: 1.7rem; }
+.comp-info .description { font-size: 1.05rem; }
+.comp-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 0 1rem; }
+.comp-who { margin-bottom: .2rem; }
+.comp-plan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+
+.comp-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.comp-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.comp-shift { border-top: 1px solid var(--line); min-height: 60px; }
+.comp-daybreak + .comp-shift { border-top: 0; }
+.comp .comp-daybreak { margin: 1rem 0 0; }
+.comp-end { display: flex; align-items: center; gap: .6rem; flex: none; }
+.comp .comp-remove { background: none; color: var(--red); padding: 0 .3rem; }
+.comp .comp-remove:hover { box-shadow: none; text-decoration: underline; }
+.comp-find { font-size: 1.15rem; }
+.comp-more summary { cursor: pointer; font-weight: 600; color: var(--blue); min-height: 44px; display: flex; align-items: center; }
+.comp-more summary::before { content: "▸"; margin-right: .4rem; }
+.comp-more[open] summary::before { content: "▾"; }
+.comp-people { list-style: none; margin: 0 0 .5rem; padding: 0; columns: 2 190px; }
+.comp-people li { padding: .2rem 0; break-inside: avoid; }
+
+.comp-form { max-width: 860px; }
+.comp-form input[type=text], .comp-form textarea { max-width: none; }
+.comp .comp-form p { margin: 1rem 0; }
+.comp .chip { min-height: 44px; }
+.comp-dayrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .8rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+.comp-dayrow label:has(select) { grid-column: 1 / -1; }
+.comp-dayrow label > * { width: 100%; }
+.comp-dayrow label { display: flex; flex-direction: column; gap: .2rem; }
+.comp-dayrow .comp-remove { grid-column: 1 / -1; justify-self: start; }
+#comp-days:not(:has(.comp-dayrow + .comp-dayrow)) .comp-remove { display: none; }
+@media (min-width: 700px) {
+  .comp-dayrow label:has(select) { grid-column: auto; }
+  .comp-dayrow { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+}
+.comp-actions { display: flex; align-items: center; gap: 1.2rem; }
+#comp-form:has([name=travel][value=daily]:checked) .comp-overnight { display: none; }
+.comp-dialog select, .comp-dialog input { width: 100%; max-width: none !important; }
+.comp-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; }
+
+@media (min-width: 1100px) {
+  .comp-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 27%, 440px); gap: 1.75rem; align-items: start; }
+  .comp-info { min-height: 45vh; padding: 1.5rem 1.8rem; }
+  .comp-grid > aside { grid-column: 2; grid-row: 1; }
+  .comp-grid > aside + section { grid-column: 1; grid-row: 1; margin-top: 0; }
+}
+
+/* Carpool */
+.comp input[type=number] { min-height: 44px; font: inherit; font-size: 1rem; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.comp .comp-text { background: none; color: var(--blue); padding: 0 .5rem; box-shadow: none; }
+.comp .comp-text:hover { text-decoration: underline; }
+.comp .comp-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; padding: 0 .5rem; }
+.comp-trip { scroll-margin-top: calc(var(--topbar-h) + 1rem); }
+.comp .comp-trip h2 { margin: 0 0 .2rem; }
+.comp-mine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: .8rem 0; padding: .6rem .9rem; background: var(--blue-tint); border-radius: var(--radius-sm); }
+.comp-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.comp-cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 1rem; margin-bottom: .5rem; }
+.comp-cars > p { grid-column: 1 / -1; }
+.comp .comp-car { margin: 0; display: flex; flex-direction: column; gap: .25rem; overflow-wrap: anywhere; }
+.comp .comp-car h3 { margin: 0; }
+.comp .comp-car .kind { align-self: center; flex: none; }
+.comp-car .comp-buttons { margin-top: auto; padding-top: .4rem; }
+.comp-riders { margin: .2rem 0; padding-left: 1.2rem; }
+.comp-warn { color: var(--red-ink); font-weight: 600; }
+.comp-assign { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; align-items: end; border-top: 1px solid var(--line); padding-top: .8rem; }
+.comp-assign label { font-weight: 600; min-width: 0; }
+.comp-assign select { width: 100%; }
+.comp-attention { margin-bottom: 1.2rem; }
+.comp-attention .card { padding-top: .3rem; padding-bottom: .3rem; margin-bottom: 0; }
+.comp-attention a { display: flex; align-items: center; min-height: 44px; padding: .4rem 0; font-weight: 600; }
+.comp-attention a + a { border-top: 1px solid var(--line); }
+.comp-attention a::before { content: "⚠"; margin-right: .6rem; color: var(--yellow); }
+.comp-ride { margin-top: 1.6rem; }
+.comp-ride .card { margin-bottom: .8rem; }
+.comp-check { list-style: none; padding: 0; margin: 0; font-size: 1.1rem; }
+@media (min-width: 700px) { .comp-assign { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } }
+@media print {
+  .comp { --surface: #fff; --bg: #fff; --text: #000; --muted: #333; --line: #999; --blue: #000; --blue-dark: #000; color: #000; }
+  body:has(.comp-print) { background: #fff; }
+  body:has(.comp-print)::before, body:has(.comp-print) .topbar, body:has(.comp-print) .sidebar, .comp-print .back-link, .comp-print button { display: none !important; }
+  body:has(.comp-print) .shell { display: block; padding: 0; }
+  .comp-print .card { break-inside: avoid; box-shadow: none; }
+}
+
+/* Rooms */
+.comp-pick { display: flex; flex-wrap: wrap; gap: .4rem; max-height: 40vh; overflow: auto; margin: .6rem 0; align-content: flex-start; }
+.comp-pick .chip[hidden] { display: none; }
+.comp-pick .chip input { width: auto; }

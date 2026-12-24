@@ -1,0 +1,42 @@
+<div class="dash-top">
+  {% if panel %}<h2 class="section-title">Announcements</h2>{% else %}<h1 class="hello">Announcements</h1>{% endif %}
+  {% if announce_ui %}<button type="button" class="tile primary" onclick="document.getElementById('compose').showModal()">{{ "+ New" if panel else "+ New announcement" }}</button>{% endif %}
+</div>
+
+<section class="ann-list">
+  {% for a in announcements %}
+  <article class="ann-card{% if a.id in new_ids %} unread{% endif %}">
+    <div class="ann-head">
+      {% if a.id in new_ids %}<span class="new-tag">New</span>{% endif %}
+      {% if a.audience %}<span class="to">To {{ a.audience }}</span>{% endif %}
+      <span class="muted">{{ a.author or 'Leadership' }} · {{ a.created_at[:10] }}</span>
+      {% if captain_ui or (announce_ui and a.author_id == me.id) %}
+      <form method="post" action="{{ url_for('announcement_delete', ann_id=a.id) }}" onsubmit="return confirm('Delete this announcement?')"><button class="del" type="submit">Delete</button></form>
+      {% endif %}
+    </div>
+    <div class="ann-body">{{ a.body }}</div>
+  </article>
+  {% else %}
+  <div class="card"><p class="muted" style="margin:0">Nothing yet.{% if announce_ui %} Use <strong>+ New announcement</strong> to post team news.{% else %} Captains and leadership post team news here.{% endif %}</p></div>
+  {% endfor %}
+</section>
+
+{% if announce_ui %}
+<dialog id="compose" class="compose">
+  <form method="post" action="{{ url_for('announcement_create') }}">
+    <h2>New announcement</h2>
+    <textarea name="body" rows="5" maxlength="2000" placeholder="What does the team need to know?" required autofocus></textarea>
+    <label class="send-to">Send to
+      <select name="audience">
+        <option value="">Everyone</option>
+        {% for s in all_subteams %}<option value="{{ s }}">{{ s }} only</option>{% endfor %}
+      </select>
+    </label>
+    <p class="muted">Captains and leadership see every announcement.</p>
+    <div class="btns">
+      <button type="button" class="ghost" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit">Post</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}

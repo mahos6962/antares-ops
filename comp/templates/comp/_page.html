@@ -1,0 +1,8 @@
+{# Every Comp page: the app's layout plus Comp's own CSS and JS, which only load here. #}
+{% extends "base.html" %}
+{% block main_class %}wide comp{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('comp.static', filename='comp.css') }}">
+<script src="{{ url_for('comp.static', filename='comp.js') }}" defer></script>
+{% block comp %}{% endblock %}
+{% endblock %}

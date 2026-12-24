@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<div class="split">
+<div class="split-main">
+<h1 class="hello">Attendance</h1>
+<p class="muted">
+  {% if scope == 'captain' %}Every event that day, with the whole team grouped by subteam. Leadership meetings list just the leadership roster.
+  {% else %}Your subteam{{ 's' if split_teams(me.subteam)|length > 1 }}: <strong>{{ me.subteam or 'none' }}</strong>. Leadership meetings are taken by the captains.{% endif %}
+  A greyed-out option means that person already told the app they'd be late or not coming, so it's excused.
+</p>
+
+<div class="day-nav">
+  <a href="{{ url_for('attendance', date=(day - timedelta(days=1)).isoformat()) }}">← Previous day</a>
+  <form method="get" action="{{ url_for('attendance') }}">
+    <input type="date" name="date" value="{{ day.isoformat() }}" onchange="this.form.submit()" aria-label="Day">
+  </form>
+  <a href="{{ url_for('attendance', date=(day + timedelta(days=1)).isoformat()) }}">Next day →</a>
+  {% if day != today %}<a href="{{ url_for('attendance') }}">Today</a>{% endif %}
+</div>
+
+{% with take_events=events %}{% include "_take.html" %}{% endwith %}
+</div>
+<aside class="split-side">
+{% with panel=True %}{% include "_history.html" %}{% endwith %}
+</aside>
+</div>
+{% endblock %}

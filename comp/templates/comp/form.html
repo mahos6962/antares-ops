@@ -1,0 +1,49 @@
+{% extends "comp/_page.html" %}
+{% block comp %}
+<a class="back-link" href="{{ url_for('comp.detail', comp_id=comp.id) if comp else url_for('comp.home') }}">&larr; Back to {{ comp.name if comp else 'Comp' }}</a>
+<div class="card comp-form">
+  <h2>{{ 'Edit competition' if comp else 'New competition' }}</h2>
+  <form method="post" id="comp-form">
+    <p><label>Name<br><input type="text" name="name" maxlength="120" required value="{{ values.name or '' }}" placeholder="Silicon Valley Regional"></label></p>
+    <fieldset class="repeat">
+      <legend>Days</legend>
+      <p class="muted">Each day shows up as an event on the dashboard. Leadership-only days aren't on other people's dashboards.</p>
+      {% if comp %}{% for d in comp.days if d.missing %}<p class="muted">{{ d.date|day }} was deleted from the dashboard. Add it again if you still need it.</p>{% endfor %}{% endif %}
+      <div id="comp-days" data-audience='{{ day_audience|tojson }}'>
+      {% for d in days %}
+      <div class="comp-dayrow">
+        <input type="hidden" name="event_id" value="{{ d.event_id or '' }}">
+        <label>What <select name="type">{% for key, label in day_types.items() %}<option value="{{ key }}"{% if (d.type or 'match') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Who it's for <select name="audience">{% for key, label in audiences.items() %}<option value="{{ key }}"{% if (d.audience or day_audience.get(d.type, 'all')) == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Date <input type="date" name="date" value="{{ d.date or '' }}" required></label>
+        <label>Starts <input type="time" name="starts" value="{{ d.starts or '' }}" required></label>
+        <label>Ends <input type="time" name="ends" value="{{ d.ends or '' }}"></label>
+        <label>Leave at <input type="time" name="departs" value="{{ d.departs or '' }}"></label>
+        <button type="button" class="comp-remove" data-remove-day>Remove day</button>
+      </div>
+      {% endfor %}
+      </div>
+      <p><button type="button" class="ghost" id="add-day">+ Add a day</button></p>
+    </fieldset>
+    <fieldset class="repeat">
+      <legend>Getting there</legend>
+      <div class="weekdays">{% for key, label in travel_labels.items() %}<label class="chip"><input type="radio" name="travel" value="{{ key }}"{% if (values.travel or 'daily') == key %} checked{% endif %}> {{ label }}</label>{% endfor %}</div>
+      <div class="row comp-overnight">
+        <label>Leave home<br><input type="datetime-local" name="leave_at" value="{{ values.leave_at or '' }}"></label>
+        <label>Head home<br><input type="datetime-local" name="return_at" value="{{ values.return_at or '' }}"></label>
+      </div>
+      <p class="muted comp-overnight">"Leave at" above is when you leave the hotel each morning.</p>
+    </fieldset>
+    <p><label>Venue<br><input type="text" name="venue" maxlength="200" value="{{ values.venue or '' }}"></label></p>
+    <p><label>Address<br><input type="text" name="address" maxlength="300" value="{{ values.address or '' }}"></label></p>
+    <p><label>Blue Alliance event key <span class="muted">(optional, like 2027casj)</span><br><input type="text" name="tba_event_key" maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false" value="{{ values.tba_event_key or '' }}"></label></p>
+    <p><label>Notes <span class="muted">(everyone can see these)</span><br><textarea name="notes" rows="4" maxlength="5000">{{ values.notes or '' }}</textarea></label></p>
+    <div class="comp-actions"><button type="submit">Save</button>
+      <a href="{{ url_for('comp.detail', comp_id=comp.id) if comp else url_for('comp.home') }}">Cancel</a></div>
+  </form>
+</div>
+{% if comp and comp_delete %}
+<form method="post" action="{{ url_for('comp.delete', comp_id=comp.id) }}" data-confirm="Delete {{ comp.name }} ? This also deletes its events from the dashboard, with everyone's plans and attendance for them.">
+  <button type="submit" class="danger">Delete competition</button></form>
+{% endif %}
+{% endblock %}

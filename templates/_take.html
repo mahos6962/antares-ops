@@ -1,0 +1,49 @@
+{# Marking forms for take_events; used by the Attendance page and the dashboard panel (panel=True). #}
+{% for e, rows, groups, counts in take_events %}
+<section class="card">
+  <div class="ev-head">
+    <h2 class="section-title" style="margin:0">{{ e.title }}{% if e.audience == 'leadership' %} <span class="badge leadership">Leadership</span>{% endif %}</h2>
+    <div class="muted">{{ e|when }}{% if e.location %} · {{ e.location }}{% endif %} · <span class="kind">{{ e.kind }}</span></div>
+    {% if rows %}<div class="tally">{% for s, label in status_labels.items() if counts[s] %}<span class="badge {{ s }}">{{ counts[s] }} {{ label|lower }}</span>{% endfor %}{% if counts.unmarked %}<span class="badge">{{ counts.unmarked }} unmarked</span>{% endif %}<span class="muted">of {{ rows|length }}</span></div>{% endif %}
+  </div>
+  {% if rows %}
+  <form method="post" action="{{ url_for('attendance_save', event_id=e.id) }}">
+    {% if panel %}<input type="hidden" name="next" value="{{ url_for('index') }}">{% endif %}
+    <table class="take">
+      <tr><th>Name</th><th>Their plan</th><th>Mark</th></tr>
+      {% for group, grows in groups %}
+      {% if scope == 'captain' %}<tr class="group-row"><th colspan="3">{{ group }} <span class="muted">({{ grows|selectattr('status')|list|length }}/{{ grows|length }} marked)</span></th></tr>{% endif %}
+      {% for r in grows %}
+      {% set blocked = excused_by_plan.get(r.rsvp) %}
+      <tr>
+        <td class="who"><strong>{{ r.name }}</strong><span class="muted">{{ r.subteam }}</span></td>
+        <td>{% if r.rsvp == 'late' %}<span class="badge late">Late · {{ r.rsvp_arrival|clock }}</span>
+            {% elif r.rsvp == 'not_coming' %}<span class="badge not_coming">Not coming</span>
+              <div class="muted">{{ r.rsvp_reason }}{% if r.rsvp_comment %}: {{ r.rsvp_comment }}{% endif %}</div>
+            {% else %}<span class="muted">Coming</span>{% endif %}
+            {% if r.rsvp == 'late' and r.rsvp_comment %}<div class="muted">{{ r.rsvp_comment }}</div>{% endif %}</td>
+        <td>
+          <div class="marks" role="radiogroup" aria-label="Attendance for {{ r.name }}">
+            {% for s, label in status_labels.items() %}
+            <label{% if s == blocked %} title="{{ r.name.split(' ')[0] }} said they'd be {{ rsvp_labels[r.rsvp]|lower }}, so it's excused"{% endif %}>
+              <input type="radio" name="status_{{ r.id }}" value="{{ s }}" {% if r.status == s %}checked{% endif %} {% if s == blocked %}disabled{% endif %}>
+              <span class="{{ s }}">{{ label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </table>
+    <p class="save"><button type="submit">Save attendance</button></p>
+  </form>
+  {% else %}
+  <p class="muted">Nobody to mark for this event.</p>
+  {% endif %}
+</section>
+{% else %}
+<div class="card"><p class="muted" style="margin:0">
+  No events{{ '' if scope == 'captain' else ' to take attendance for' }} on {{ day.strftime('%A, %B') }} {{ day.day }}.
+</p></div>
+{% endfor %}

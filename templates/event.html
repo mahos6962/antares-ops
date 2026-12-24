@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import rsvp_control with context %}
+{% block content %}
+<a class="back-link" href="{{ url_for('index') }}">&larr; Back to dashboard</a>
+<div class="card">
+  <h2 class="display">{{ event.title }}{% if event.audience == 'leadership' %} <span class="badge leadership">Leadership only</span>{% endif %}</h2>
+  <div class="muted">{{ event.kind|capitalize }} · {{ event|when }}{% if event.location %} · {{ event.location }}{% endif %}</div>
+  {% if event.description %}<div class="description">{{ event.description }}</div>{% endif %}
+  {% if event.kind == 'competition' %}<p><a href="/comp/event/{{ event.id }}">Open on the Comp page</a></p>{% endif %}
+  {% if mine %}
+  <p>Attendance: <span class="badge {{ mine.status }}">{{ status_labels[mine.status] }}</span>
+    {% if mine.status in ('late', 'absent') and mine.reason %}<span class="muted">({{ mine.reason }}{% if mine.comment %}: {{ mine.comment }}{% endif %})</span>{% endif %}</p>
+  {% endif %}
+  {% if captain_ui %}
+  <p><a href="{{ url_for('event_edit', event_id=event.id) }}">Edit</a>
+    <form method="post" action="{{ url_for('event_delete', event_id=event.id) }}" style="display:inline" onsubmit="return confirm('Delete this event and its attendance?')"><button class="danger" type="submit">Delete</button></form>
+    {% if series_left > 1 %}
+    <form method="post" action="{{ url_for('event_delete', event_id=event.id) }}" style="display:inline" onsubmit="return confirm('Delete this and the {{ series_left - 1 }} later events in this weekly series, with their attendance?')"><input type="hidden" name="scope" value="series"><button class="danger" type="submit">Delete this &amp; {{ series_left - 1 }} later in series</button></form>
+    {% endif %}</p>
+  {% endif %}
+</div>
+
+{% if 'mentor' in my_roles %}
+<div class="card">
+  <form method="post" action="{{ url_for('checkin', event_id=event.id) }}"><button type="submit">Check in (mentor)</button></form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h3>Your plan</h3>
+  {{ rsvp_control(event, rsvp.response if rsvp else None, rsvp.reason if rsvp else '', rsvp.comment if rsvp else '', rsvp.arrival if rsvp else '', url_for('event_detail', event_id=event.id)) }}
+  <p class="muted">You're counted as coming unless you say otherwise. Late or not coming lets your subteam lead know.</p>
+</div>
+
+{% if groups %}
+<div class="card">
+  <h3>Attendance <a class="muted" href="{{ url_for('export', event_id=event.id) }}">(export CSV)</a></h3>
+  {% if captain_ui %}<p class="muted">As captain you can mark anyone. For day-of attendance, use the <a href="{{ url_for('attendance') }}">Attendance</a> page.</p>{% elif 'lead' in my_roles %}<p class="muted">You can verify members of {{ me.subteam }}.</p>{% endif %}
+  <form method="post" action="{{ url_for('verify', event_id=event.id) }}">
+  {% for group, rows in groups.items() %}
+    <h4>{{ group }} ({{ rows|selectattr('status', 'equalto', 'present')|list|length }}/{{ rows|length }} present · {{ rows|selectattr('rsvp', 'equalto', 'late')|list|length }} late · {{ rows|selectattr('rsvp', 'equalto', 'not_coming')|list|length }} not coming)</h4>
+    <table>
+      <tr><th>Name</th><th>Subteams</th><th>Plan</th><th>Status</th><th>Note</th></tr>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.name }}</td>
+        <td>{{ r.subteam }}</td>
+        <td>{% if r.rsvp == 'late' %}<span class="badge late">Late · {{ r.rsvp_arrival|clock }}</span>{% elif r.rsvp == 'not_coming' %}<span class="badge not_coming">Not coming</span>{% else %}<span class="muted">Coming</span>{% endif %}</td>
+        <td>
+          {% if r.id in markable %}
+            <select name="status_{{ r.id }}">
+              <option value="">–</option>
+              {% for s in statuses %}<option value="{{ s }}" {% if r.status == s %}selected{% endif %} {% if s == excused_by_plan.get(r.rsvp) %}disabled{% endif %}>{{ status_labels[s] }}</option>{% endfor %}
+            </select>
+          {% else %}
+            <span class="badge {{ r.status or '' }}">{{ status_labels[r.status] if r.status else 'unmarked' }}</span>
+          {% endif %}
+        </td>
+        <td class="muted">{% if r.status in ('late', 'absent') and r.reason %}{{ r.reason }}{% if r.comment %}: {{ r.comment }}{% endif %}{% elif r.rsvp == 'late' and r.rsvp_comment %}{{ r.rsvp_comment }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  {% endfor %}
+  {% if markable %}<p><button type="submit">Save attendance</button></p>{% endif %}
+  </form>
+</div>
+{% endif %}
+{% endblock %}

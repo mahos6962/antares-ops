@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="hello">API <span>access</span></h1>
+<section class="card" style="max-width: 760px">
+  <p class="muted">Tokens let tools (like an MCP server) use the dashboard as you. Send it as
+    <code>Authorization: Bearer &lt;token&gt;</code>. API description: <a href="{{ url_for('api_openapi') }}">/api/openapi.json</a></p>
+  {% if new_token %}
+  <div class="flash"><strong>Copy this token now. It won't be shown again:</strong><br><code style="word-break: break-all">{{ new_token }}</code></div>
+  {% endif %}
+  <form method="post" action="{{ url_for('token_create') }}" class="row">
+    <input type="text" name="label" placeholder="Label, e.g. Claude MCP" maxlength="60">
+    <button type="submit">Create token</button>
+  </form>
+  {% for t in tokens %}
+  <div class="ann">{{ t.label }}<span class="muted">created {{ t.created_at[:10] }} · last used {{ t.last_used_at[:10] if t.last_used_at else 'never' }}</span>
+    <form method="post" action="{{ url_for('token_delete', token_id=t.id) }}" onsubmit="return confirm('Revoke this token?')"><button class="danger" type="submit">Revoke</button></form></div>
+  {% else %}
+  <p class="muted">No tokens yet.</p>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="hello">Roster <span>{{ members|length }}</span></h1>
+{% if captain_ui %}<p class="muted">A member can have any number of subteams and roles. Leave roles empty for a regular member.</p>
+
+<div class="card">
+  <h3>Add a member</h3>
+  <form method="post" action="{{ url_for('member_add') }}">
+    <div class="row">
+      <label>Name<br><input type="text" name="name" required></label>
+      <label>Email<br><input type="email" name="email" required></label>
+    </div>
+    <p class="muted">Subteams</p>
+    <div class="weekdays">{% for s in subteams %}<label class="chip"><input type="checkbox" name="subteams" value="{{ s }}"> {{ s }}</label>{% endfor %}</div>
+    <p class="muted">Roles</p>
+    <div class="weekdays">{% for r in roles %}<label class="chip"><input type="checkbox" name="roles" value="{{ r }}"> {{ role_labels.get(r, r) }}</label>{% endfor %}</div>
+    <p><button type="submit">Add member</button></p>
+  </form>
+</div>
+
+<div class="card" id="excuses">
+  <h3>Recurring excuses</h3>
+  <p class="muted">Excuse someone on certain days every week, like a standing class or practice. Every matching event
+    becomes "not coming" for them, including events added later. They can still say they're coming on a given day.</p>
+  <form method="post" action="{{ url_for('excuse_add') }}">
+    <div class="row">
+      <label>Who<br>
+        <select name="member_id" required>
+          <option value="">Pick a person…</option>
+          {% for m in members %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
+        </select></label>
+      <label>From<br><input type="date" name="starts_on" value="{{ today.isoformat() }}"></label>
+      <label>Until <span class="muted">(optional)</span><br><input type="date" name="ends_on"></label>
+    </div>
+    <p class="muted">Every</p>
+    <div class="weekdays">{% for d in day_names %}<label class="chip"><input type="checkbox" name="weekdays" value="{{ loop.index0 }}"> {{ d }}</label>{% endfor %}</div>
+    <div class="row">
+      <label>Reason<br>
+        <select name="reason" required>{% for r in reasons %}<option value="{{ r }}" {% if r == 'School / academic conflict' %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+      <label>Comment <span class="muted">(needed for Other)</span><br><input type="text" name="comment" maxlength="500" placeholder="e.g. Orchestra on Thursdays"></label>
+    </div>
+    <p><button type="submit">Add excuse</button></p>
+  </form>
+  {% if excuses %}
+  <table>
+    <tr><th>Who</th><th>Every</th><th>Dates</th><th>Reason</th><th>Upcoming excused</th><th></th></tr>
+    {% for x in excuses %}
+    <tr>
+      <td>{{ x.name }}</td>
+      <td>{{ excuse_days_label(x.weekdays) }}</td>
+      <td>{{ x.starts_on }} – {{ x.ends_on or 'no end' }}</td>
+      <td>{{ x.reason }}{% if x.comment %}<br><span class="muted">{{ x.comment }}</span>{% endif %}</td>
+      <td>{{ x.upcoming }}</td>
+      <td class="actions"><form method="post" action="{{ url_for('excuse_delete', excuse_id=x.id) }}" data-confirm="Remove {{ x.name }}'s excuse? Their upcoming {{ excuse_days_label(x.weekdays) }} go back to coming." onsubmit="return confirm(this.dataset.confirm)"><button class="danger" type="submit">Remove</button></form></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+
+{% endif %}
+
+<p><input type="search" id="find" placeholder="Search {{ members|length }} people by name, email, subteam or role…" oninput="filterRoster(this.value)" style="max-width: 460px" autocomplete="off">
+  <span class="muted" id="result-count"></span></p>
+
+<div class="card">
+  <table>
+    <tr><th>Name</th><th>Subteams</th><th>Roles</th>{% if captain_ui %}<th></th>{% endif %}</tr>
+    {% for m in members %}
+    {% set f = 'm' ~ m.id %}
+    {% set mine = split_teams(m.subteam) %}
+    {% set my = m|roles %}
+    <tr id="{{ f }}-row" class="person" data-search="{{ (m.name ~ ' ' ~ m.email)|lower }}">
+      <td>{{ m.name }}<br><span class="muted">{{ m.email }}</span></td>
+      {% if not captain_ui %}
+      <td>{% for s in mine %}<span class="kind">{{ s }}</span> {% endfor %}</td>
+      <td>{% for r in my %}<span class="badge leadership">{{ role_label(m, r) }}</span> {% endfor %}</td>
+      {% else %}
+      <td class="teams">{% for s in subteams %}<label class="chip small"><input type="checkbox" name="subteams" value="{{ s }}" form="{{ f }}" {% if s in mine %}checked{% endif %}> {{ s }}</label>{% endfor %}
+        {% for s in mine if s not in subteams %}<label class="chip small"><input type="checkbox" name="subteams" value="{{ s }}" form="{{ f }}" checked disabled> {{ s }}</label>{% endfor %}</td>
+      <td class="teams">{% for r in roles %}<label class="chip small"><input type="checkbox" name="roles" value="{{ r }}" form="{{ f }}" {% if r in my %}checked{% endif %}> {{ role_labels.get(r, r) }}</label>{% endfor %}</td>
+      <td class="actions">
+        <form id="{{ f }}" class="member-save" method="post" action="{{ url_for('member_update', member_id=m.id) }}"><button type="submit">Save</button> <span class="saved" aria-live="polite"></span></form>
+        {% if m.id != me.id %}<form method="post" action="{{ url_for('member_delete', member_id=m.id) }}" data-confirm="Remove {{ m.name }}? They will no longer be able to sign in." onsubmit="return confirm(this.dataset.confirm)"><button class="danger" type="submit">Remove</button></form>{% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">No members yet.</td></tr>
+    {% endfor %}
+  </table>
+  <p class="muted" id="no-results" hidden>Nobody matches that.</p>
+</div>
+<script>
+// Search: matches name, email, subteams and roles (as currently ticked, for captains).
+function filterRoster(q) {
+  q = q.trim().toLowerCase();
+  let shown = 0;
+  document.querySelectorAll("tr.person").forEach(tr => {
+    const ticked = Array.from(tr.querySelectorAll("label.chip")).filter(l => l.querySelector("input").checked)
+                        .map(l => l.textContent).join(" ");
+    // Captains see checkboxes, so search what's ticked; everyone else sees plain tags.
+    const tags = tr.querySelector("label.chip") ? ticked : tr.textContent;
+    const hit = !q || (tr.dataset.search + " " + tags).toLowerCase().includes(q);
+    tr.style.display = hit ? "" : "none";
+    if (hit) shown++;
+  });
+  document.getElementById("result-count").textContent = q ? shown + " found" : "";
+  document.getElementById("no-results").hidden = shown > 0 || !q;
+}
+// Save a row in place, so the page doesn't reload and jump back to the top.
+document.querySelectorAll("form.member-save").forEach(form => {
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const note = form.querySelector(".saved"), btn = form.querySelector("button");
+    btn.disabled = true; note.textContent = "Saving…"; note.className = "saved";
+    try {
+      const res = await fetch(form.action, {method: "POST", body: new FormData(form),
+                                            headers: {"X-Requested-With": "fetch"}});
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Couldn't save");
+      note.textContent = "Saved ✓"; note.className = "saved ok";
+      setTimeout(() => { if (note.textContent === "Saved ✓") note.textContent = ""; }, 2500);
+    } catch (e) {
+      note.textContent = e.message || "Couldn't save"; note.className = "saved err";
+    } finally { btn.disabled = false; }
+  });
+});
+</script>
+{% endblock %}

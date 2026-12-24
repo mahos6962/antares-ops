@@ -1,0 +1,16 @@
+{% extends "comp/_page.html" %}
+{% block comp %}
+<div class="comp-print">
+<a class="back-link" href="{{ url_for('comp.trips', comp_id=comp.id) }}#trip-{{ trip.id }}">&larr; Back to Carpool</a>
+<div class="dash-top"><h1 class="hello">{{ comp.name }}</h1><button type="button" class="tile primary" id="print">Print</button></div>
+<p>{{ trip.label }} · {{ trip.direction_label }}{% if trip.departs %} · leaves at {{ trip.departs|clock }}{% endif %}{% if trip.meet_at %} · meet at {{ trip.meet_at }}{% endif %}</p>
+{% for c in cars %}
+<section class="card">
+  <h2>{{ c.driver }}</h2>
+  <p>{% if c.leaves_at %}Leaves at {{ c.leaves_at|clock }}{% endif %}{% if c.pickup %} · Pickup: {{ c.pickup }}{% endif %}{% if c.gear %} · Gear: {{ c.gear }}{% endif %}</p>
+  {% if c.notes %}<p>{{ c.notes }}</p>{% endif %}
+  <ul class="comp-check">{% for p in c.riders %}<li>☐ {{ p.name }}{% if p.not_coming %} (not coming){% endif %}</li>{% else %}<li>No riders</li>{% endfor %}</ul>
+</section>
+{% else %}<p class="muted">No cars yet.</p>{% endfor %}
+</div>
+{% endblock %}

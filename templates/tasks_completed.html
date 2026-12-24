@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_macros.html" import task_card with context %}
+{% block content %}
+{% set here = url_for('tasks_completed') %}
+<a class="back-link" href="{{ url_for('index') }}">← Dashboard</a>
+<h1 class="hello">Completed tasks</h1>
+<section class="ann-list">
+  {% for t in completed %}{{ task_card(t, here) }}{% else %}
+  <div class="card"><p class="muted" style="margin:0">No completed tasks yet.</p></div>
+  {% endfor %}
+</section>
+{% if made_open %}
+<h2 class="section-title">Tasks you made that are still open</h2>
+<section class="ann-list">{% for t in made_open %}{{ task_card(t, here) }}{% endfor %}</section>
+{% endif %}
+{% endblock %}
