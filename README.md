@@ -37,7 +37,7 @@ docker compose up -d --build
 
 After changing only `data/roster.csv`, run `docker compose restart`.
 
-Set `HOST_PORT` in `.env` to use a different port. Both methods use the same container name and data volume, so pick one per machine. If the script already created the container, run `docker rm -f memberdashboard` before switching; the data stays in the volume.
+Set `HOST_PORT` in `.env` to use a different port. Compose only opens it on this machine, so for other people to reach the app, run an HTTPS proxy (nginx, Cloudflare Tunnel) on the same machine. Both methods use the same container name and data volume, so pick one per machine. If the script already created the container, run `docker rm -f memberdashboard` before switching; the data stays in the volume.
 
 ## Configure it
 
@@ -45,7 +45,7 @@ Settings are environment variables, usually set in `.env`. `env.py` lists them a
 
 | Setting | Purpose |
 | --- | --- |
-| `SECRET_KEY` | Required: the app won't start without it. Signs login sessions, so anyone who has it can sign in as anyone. Keep it private. Changing it signs everyone out. |
+| `SECRET_KEY` | Required: the app won't start without it. Signs the session cookie. Keep it private. Changing it signs everyone out. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Turn on Google sign-in. |
 | `PUBLIC_URL` | The site's public address, used for the Google sign-in redirect. If it starts with `https://`, browsers only send the session cookie over HTTPS. |
 | `ALLOW_EMAIL_LOGIN` | `1` lets anyone sign in by typing a roster email, with no check, even if Google is on. For local testing only. |

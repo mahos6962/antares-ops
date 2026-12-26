@@ -22,7 +22,7 @@ KINDS = ["workshop", "competition", "build meeting", "meeting"]
 AUDIENCES = {"all": "Everyone", "leadership": "Leadership only"}
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-if not env.SECRET_KEY:  # no default: anyone who knows the key can sign in as anyone
+if not env.SECRET_KEY:  # no default: a key in the source code isn't a secret
     raise SystemExit("SECRET_KEY is not set, so the app won't start. Make one with: openssl rand -hex 32")
 
 app = Flask(__name__, root_path=env.BASE_DIR)  # templates/ and static/ are beside app.py
@@ -31,7 +31,7 @@ app.secret_key = env.SECRET_KEY
 # Then browsers only send the cookie over HTTPS. Left blank for development, plain http works.
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=env.PUBLIC_URL.lower().startswith("https://"),
-                  PERMANENT_SESSION_LIFETIME=timedelta(days=180))
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=30))
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("dashboard")
 if env.GOOGLE_CLIENT_ID and not app.config["SESSION_COOKIE_SECURE"]:

@@ -110,6 +110,12 @@ CREATE TABLE IF NOT EXISTS api_tokens (        -- for MCP servers / scripts; onl
     created_at   TEXT NOT NULL,
     last_used_at TEXT
 );
+CREATE TABLE IF NOT EXISTS sessions (          -- browsers that are signed in; signing out deletes the row
+    id_hash    TEXT PRIMARY KEY,       -- only the hash, so a copy of the database can't sign anyone in
+    member_id  INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL        -- Unix seconds
+);
+CREATE INDEX IF NOT EXISTS sessions_member ON sessions (member_id);
 """
 
 
