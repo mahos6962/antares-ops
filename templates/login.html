@@ -11,8 +11,8 @@
 
   {% if email_login %}
   {% if not google_on %}
-  <p class="setup-note">Google sign-in isn't set up yet, so for now anyone can sign in with a roster email.
-    Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> to <code>.env</code> to require Google.</p>
+  <p class="setup-note"><code>ALLOW_EMAIL_LOGIN</code> is on, so anyone can sign in with a roster email. For local testing only.
+    To require Google, set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code> and remove <code>ALLOW_EMAIL_LOGIN</code>.</p>
   {% else %}
   <p class="muted">Or, for testing:</p>
   {% endif %}

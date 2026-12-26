@@ -98,15 +98,20 @@ def hash_token(token):
 
 # Google sign-in (OpenID Connect, authorization-code flow). Set GOOGLE_CLIENT_ID and
 # GOOGLE_CLIENT_SECRET to turn it on; then only Google accounts whose email is on the
-# roster get in. Without them the app falls back to the old email-only sign-in, which
-# doesn't check anything, so it's only for local testing (ALLOW_EMAIL_LOGIN=1 forces it on).
+# roster get in. ALLOW_EMAIL_LOGIN=1 allows email-only logins (bypassing auth), so
+# use that only in a development environment.
+# Not setting GOOGLE_CLIENT_* nor ALLOW_EMAIL_LOGIN will block all web access
+# (API tokens are on a different authentication path)
 GOOGLE_ON = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
-EMAIL_LOGIN = not GOOGLE_ON or env.ALLOW_EMAIL_LOGIN
+EMAIL_LOGIN = env.ALLOW_EMAIL_LOGIN
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 if not GOOGLE_ON:
-    log.warning("Google sign-in is off (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set); "
+    if EMAIL_LOGIN:
+        log.warning("Google sign-in is off (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set); "
                 "anyone can sign in as any roster email.")
+    else:
+        log.warning("No logins possible - both Google and email-only are disabled.")
 
 
 def google_redirect_uri():

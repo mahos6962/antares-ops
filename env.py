@@ -19,8 +19,7 @@ def items(name, default):
 
 
 # --- Core
-DEV_SECRET_KEY = "dev-only-change-me"
-SECRET_KEY = text("SECRET_KEY", DEV_SECRET_KEY)  # signs login sessions
+SECRET_KEY = text("SECRET_KEY")                  # signs login sessions. Required: the app won't start without it
 PORT = int(text("PORT", "8000"))                 # only for `python app.py`; gunicorn's is in the Dockerfile
 DB_PATH = text("DB_PATH", os.path.join(BASE_DIR, "instance", "attendance.db"))
 SEED_DIR = text("SEED_DIR", os.path.join(BASE_DIR, "data"))  # folder holding roster.csv
