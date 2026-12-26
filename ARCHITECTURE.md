@@ -21,8 +21,8 @@ Script / MCP -- /api/*, bearer token --------+                               |
 | `docker-compose.yml`, `.env.example` | Compose setup and a settings template |
 | `templates/` | Jinja pages. Names starting with `_` are shared pieces. |
 | `static/` | Logo, the `constellation.png` background shape, and `fonts/` (Josefin Sans for titles, Libre Franklin for text, with their licences) |
-| `data/roster.csv` | Starting roster: name, email, standing, subteams, grade, year |
-| `scripts/redeploy.sh` | Builds the image and replaces the container if the code or `.env` changed |
+| `data/roster.csv` | Starting roster: name, email, standing, subteams, grade, year. Mounted read-only, not in the image. |
+| `scripts/redeploy.sh` | Builds the image and replaces the container if the code, `.env` or `roster.csv` changed |
 | `Dockerfile` | Python 3.12 image, non-root user, health check on `/healthz` |
 | `backups/` | Manual database copies, not included in the image |
 
@@ -43,6 +43,7 @@ The schema is the `SCHEMA` string in `dashboard/database.py`. Comp's tables are 
 | `task_people` | individual point person per task | `task_id`, `member_id` |
 | `task_groups` | group that is point for a task | `task_id`, `group_key` (`leadership`, `mentors` or a subteam). Members are looked up live. |
 | `api_tokens` | API token | `member_id`, `token_hash`, `label`, `created_at`, `last_used_at` |
+| `sessions` | signed-in browser | `id_hash`, `member_id`, `expires_at` |
 | `removed_members` | removed email | `email`, so the roster import doesn't add them back |
 
 Things to know:
@@ -81,7 +82,7 @@ Pages and API endpoints call the same shared functions, such as `set_rsvp()`, `m
 
 ### Sign-in
 
-- **Browser:** Google sign-in, matched to a roster email, then a signed session cookie. If Google isn't configured, the app falls back to email-only sign-in with no verification.
+- **Browser:** Google sign-in, matched to a roster email, then a session that lasts 30 days. The signed cookie holds a random ID and the `sessions` table holds its hash, so signing out or removing the member really ends it. `ALLOW_EMAIL_LOGIN=1` also allows email-only sign-in with no verification, for local testing. With neither, nobody can sign in.
 - **API:** `Authorization: Bearer <token>`. People create tokens on the API page, and only a SHA-256 hash is stored.
 
 ### Roles

@@ -43,7 +43,7 @@ class FakeTBA(BaseHTTPRequestHandler):
 
 class MatchTest(unittest.TestCase):
     # the helpers from the other Comp tests, without running those again
-    setUp_base, web, api, day, one, count = Base.setUp, Base.web, Base.api, Base.day, Base.one, Base.count
+    setUp_base, web, api, day, one, count, session = Base.setUp, Base.web, Base.api, Base.day, Base.one, Base.count, Base.session
     tearDown = Base.tearDown
 
     @classmethod

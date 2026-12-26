@@ -2,6 +2,7 @@
 They use a throwaway database with made-up people, never the real one."""
 import os
 import tempfile
+import time
 import unittest
 from datetime import timedelta
 
@@ -26,12 +27,18 @@ class CompTest(unittest.TestCase):
                                             (f"Test {name}", f"{name}@test.invalid", roles)).lastrowid
             self.c.execute("INSERT INTO api_tokens (member_id, token_hash, created_at) VALUES (?, ?, ?)",
                            (self.ids[name], A.hash_token(name), A.now()))
+            self.session(name)
         self.c.commit()
 
     def tearDown(self):
         self.c.close()
 
     # helpers
+    def session(self, name):
+        """Lets web() sign in as them."""
+        self.c.execute("INSERT INTO sessions (id_hash, member_id, expires_at) VALUES (?, ?, ?)",
+                       (A.hash_token("sid-" + name), self.ids[name], int(time.time()) + 3600))
+
     def event(self, days, kind="competition", audience="all", title="Test Regional"):
         d = (A.today() + timedelta(days=days)).isoformat()
         i = self.c.execute("INSERT INTO events (title, kind, starts_at, ends_at, audience) VALUES (?, ?, ?, ?, ?)",
@@ -43,7 +50,7 @@ class CompTest(unittest.TestCase):
         cl = A.app.test_client()
         if who:
             with cl.session_transaction() as s:
-                s["member_id"] = self.ids[who]
+                s["sid"] = "sid-" + who
                 if view:
                     s["view"] = view
         return cl
@@ -403,8 +410,9 @@ class CompTest(unittest.TestCase):
     def adult(self, name="Test adult"):
         i = self.c.execute("INSERT INTO members (name, email, roles) VALUES (?, ?, 'mentor')", (name, name.replace(" ", ".") + "@test.invalid")).lastrowid
         self.c.execute("INSERT INTO api_tokens (member_id, token_hash, created_at) VALUES (?, ?, ?)", (i, A.hash_token(name), A.now()))
-        self.c.commit()
         self.ids[name] = i
+        self.session(name)
+        self.c.commit()
         return i
 
     def trip(self, seats=2, type="match", **car):

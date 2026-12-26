@@ -1,6 +1,9 @@
 """Checks on how the dashboard is put together."""
 import ast
+import os
 import pathlib
+import subprocess
+import sys
 import unittest
 
 from tests.test_comp import A  # sets up the throwaway database first
@@ -9,6 +12,20 @@ FOLDER = pathlib.Path(__file__).parent.parent / "dashboard"
 
 
 class DashboardTest(unittest.TestCase):
+    def test_session_cookie_is_secure_only_when_the_public_url_is_https(self):
+        code = "from dashboard import app; print(app.config['SESSION_COOKIE_SECURE'])"  # settings are read once, so start fresh
+        for url, secure in (("https://dashboard.example.org", "True"), ("http://localhost:8000", "False"), ("", "False")):
+            out = subprocess.run([sys.executable, "-c", code], cwd=FOLDER.parent, env={**os.environ, "PUBLIC_URL": url},
+                                 capture_output=True, text=True, check=True).stdout
+            self.assertEqual(out.strip(), secure, url)
+
+    def test_app_wont_start_without_a_secret_key(self):
+        for key in ("", "  "):
+            run = subprocess.run([sys.executable, "-c", "import dashboard"], cwd=FOLDER.parent,
+                                 env={**os.environ, "SECRET_KEY": key}, capture_output=True, text=True)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn("SECRET_KEY is not set", run.stderr)
+
     def test_every_api_route_is_described(self):
         spec = A.app.test_client().get("/api/openapi.json").json["paths"]
         have = {(p, k.upper()) for p, ops in spec.items() for k in ops}

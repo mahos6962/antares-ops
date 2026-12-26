@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import secrets
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -24,8 +25,10 @@ from .roles import has_role
 def real_member():
     """Whoever is signed in, ignoring any 'view as' preview."""
     if "real_me" not in g:
-        mid = session.get("member_id")
-        g.real_me = db().execute("SELECT * FROM members WHERE id = ?", (mid,)).fetchone() if mid else None
+        sid = session.get("sid")
+        g.real_me = db().execute(
+            "SELECT m.* FROM sessions s JOIN members m ON m.id = s.member_id WHERE s.id_hash = ? AND s.expires_at > ?",
+            (hash_token(sid), int(time.time()))).fetchone() if sid else None
     return g.real_me
 
 
@@ -98,15 +101,20 @@ def hash_token(token):
 
 # Google sign-in (OpenID Connect, authorization-code flow). Set GOOGLE_CLIENT_ID and
 # GOOGLE_CLIENT_SECRET to turn it on; then only Google accounts whose email is on the
-# roster get in. Without them the app falls back to the old email-only sign-in, which
-# doesn't check anything, so it's only for local testing (ALLOW_EMAIL_LOGIN=1 forces it on).
+# roster get in. ALLOW_EMAIL_LOGIN=1 allows email-only logins (bypassing auth), so
+# use that only in a development environment.
+# Not setting GOOGLE_CLIENT_* nor ALLOW_EMAIL_LOGIN will block all web access
+# (API tokens are on a different authentication path)
 GOOGLE_ON = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
-EMAIL_LOGIN = not GOOGLE_ON or env.ALLOW_EMAIL_LOGIN
+EMAIL_LOGIN = env.ALLOW_EMAIL_LOGIN
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 if not GOOGLE_ON:
-    log.warning("Google sign-in is off (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set); "
+    if EMAIL_LOGIN:
+        log.warning("Google sign-in is off (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set); "
                 "anyone can sign in as any roster email.")
+    else:
+        log.warning("No logins possible - both Google and email-only are disabled.")
 
 
 def google_redirect_uri():
@@ -147,9 +155,23 @@ def google_claims_error(claims, nonce):
 
 
 def sign_in(member):
-    session.clear()
+    """Start a session. It's kept in the database, so signing out or removing the member really ends it.
+    It lasts PERMANENT_SESSION_LIFETIME from now, however often it's used."""
+    sign_out()
+    sid, at = secrets.token_urlsafe(32), int(time.time())
+    db().execute("DELETE FROM sessions WHERE expires_at <= ?", (at,))
+    db().execute("INSERT INTO sessions (id_hash, member_id, expires_at) VALUES (?, ?, ?)",
+                 (hash_token(sid), member["id"], at + int(app.permanent_session_lifetime.total_seconds())))
+    db().commit()
     session.permanent = True
-    session["member_id"] = member["id"]
+    session["sid"] = sid
+
+
+def sign_out():
+    if session.get("sid"):
+        db().execute("DELETE FROM sessions WHERE id_hash = ?", (hash_token(session["sid"]),))
+        db().commit()
+    session.clear()
 
 
 # ---------------------------------------------------------------- sign-in and tokens
@@ -216,7 +238,7 @@ def google_callback():
 
 @app.get("/logout")
 def logout():
-    session.clear()
+    sign_out()
     return redirect(url_for("login"))
 
 

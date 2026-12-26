@@ -11,3 +11,4 @@ backups/
 .gitignore
 .gitattributes
 .claude/
+data/roster.csv

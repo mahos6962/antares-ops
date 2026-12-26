@@ -7,9 +7,10 @@ services:
     container_name: memberdashboard
     restart: unless-stopped
     ports:
-      - "${HOST_PORT:-8000}:8000"
+      - "127.0.0.1:${HOST_PORT:-8000}:8000"  # only this machine: others come in through the proxy (nginx, Cloudflare)
     volumes:
       - data:/data
+      - ./data:/app/data:ro  # roster.csv, read when the app starts. Kept out of the image
     environment:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       # Team (blank = the defaults in env.py)
